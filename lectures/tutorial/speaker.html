@@ -3607,7 +3607,23 @@ body[data-collapse=topic-bold] .cards:not(.rows) { grid-template-columns: repeat
    the rows, it was applied twice in the chunk and once on the divider - one
    list obeying two laws, and the chunk grew with the square of the zoom. */
 .chunk-section .section-outline { font-size: calc(1em * var(--zoom)); }
-.section-outline li { display: contents; font-size: 1.02em; }
+/* Fork: a subgrid row, not display: contents as the comment above and
+   upstream have it. WebKit sizes the list's text column once and keeps that
+   width when the type under a contents item grows afterwards - a zoom step is
+   enough - so in Safari the live heading and its caption wrapped in a column
+   that was too narrow, with half the slide free beside them. A subgrid row
+   shares the list's two columns just the same, and WebKit re-measures it.
+   The row is a box now, so it aligns its own cells, and the gap between the
+   live heading and its caption is the list's row-gap written in the live
+   row's em (it is 1.6x the list's). */
+.section-outline li {
+  display: grid;
+  grid-template-columns: subgrid;
+  grid-column: 1 / -1;
+  align-items: baseline;
+  font-size: 1.02em;
+}
+.section-outline li[data-state=now] { row-gap: calc(0.62em / 1.6); }
 /* An outline chunk placed before the first part has nothing to recede from:
    a list nobody has started is a plan, and a plan is read at full strength.
    The numeral still steps back, because it is an index and not a word. */
