@@ -73,6 +73,7 @@ const SPECS = [
   './frame-fade.mjs',
   './figure-dotted.mjs',
   './reader.mjs',
+  './print-code-wrap.mjs',
 ];
 
 const filter = process.argv.slice(2).filter(a => !a.startsWith('-'));

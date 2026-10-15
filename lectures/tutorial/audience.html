@@ -23268,6 +23268,21 @@ function createDiagramCompiler(env = {}) {
           w: W, h: H, r: null, pad: null, frame: head,
         }));
         const gridCls = ['muted', 'dotted', 'no-head'];
+        // The tick rows and the axis titles stand off the frame by a number of
+        // grid units, and a grid unit is not a label: on a wide, flat plot in a
+        // fine grid 0.35 of a unit was less than one line of small type, and
+        // the x title sat on the tick numbers. Each offset is therefore the
+        // larger of its unit figure (what every plot drew before) and the
+        // pixels the labels actually need - the tick row's height, the widest
+        // y tick's width - plus a fixed gap.
+        const [puw, puh] = model.unit;
+        const smallH = DG_FONT * 0.8 * DG_LINE_H;
+        const PLOT_GAP = 4;
+        const xTickOff = Math.max(0.2, (smallH / 2 + PLOT_GAP) / puh);
+        const xTitleOff = xTickOff + Math.max(0.35, (smallH + PLOT_GAP) / puh);
+        const yTickOff = Math.max(0.12, PLOT_GAP * 1.5 / puw);
+        const yTickW = Math.max(0, ...yticks.map(v => dgMeasure(String(v), DG_FONT * 0.8, false).w));
+        const yTitleOff = Math.max(0.62, yTickOff + (yTickW + PLOT_GAP + smallH / 2) / puw);
         const atP = (xn, yn) => [{ ref: id, prop: 'left', nudge: xn }, { ref: id, prop: 'top', nudge: yn }];
         xticks.forEach((v, i) => {
           const fx = ((v - xd[0]) / (xd[1] - xd[0])) * W;
@@ -23282,7 +23297,7 @@ function createDiagramCompiler(env = {}) {
           claim(tid, 'text', lineNo);
           model.nodes.push(synthP({
             kind: 'text', id: tid, label: String(v), classes: ['small', 'muted'], tags: [],
-            place: { kind: 'abs', at: atP(fx, H + 0.2) }, w: null, h: null, r: null, pad: null,
+            place: { kind: 'abs', at: atP(fx, H + xTickOff) }, w: null, h: null, r: null, pad: null,
           }));
         });
         yticks.forEach((v, i) => {
@@ -23298,7 +23313,7 @@ function createDiagramCompiler(env = {}) {
           claim(tid, 'text', lineNo);
           model.nodes.push(synthP({
             kind: 'text', id: tid, label: String(v), classes: ['small', 'muted', 'right'], tags: [],
-            place: { kind: 'abs', at: atP(-0.12, fy) }, w: null, h: null, r: null, pad: null,
+            place: { kind: 'abs', at: atP(-yTickOff, fy) }, w: null, h: null, r: null, pad: null,
           }));
         });
         // The two axis titles are the statement's quoted strings, x first,
@@ -23308,7 +23323,7 @@ function createDiagramCompiler(env = {}) {
           claim(xl, 'text', lineNo);
           model.nodes.push(synthP({
             kind: 'text', id: xl, label: strings[0], classes: ['small', 'bold'], tags: [],
-            place: { kind: 'abs', at: atP(W / 2, H + 0.55) }, w: null, h: null, r: null, pad: null,
+            place: { kind: 'abs', at: atP(W / 2, H + xTitleOff) }, w: null, h: null, r: null, pad: null,
           }));
         }
         if (strings[1]) {
@@ -23316,7 +23331,7 @@ function createDiagramCompiler(env = {}) {
           claim(yl, 'text', lineNo);
           model.nodes.push(synthP({
             kind: 'text', id: yl, label: strings[1], classes: ['small', 'bold', 'turn'], tags: [],
-            place: { kind: 'abs', at: atP(-0.62, H / 2) }, w: null, h: null, r: null, pad: null,
+            place: { kind: 'abs', at: atP(-yTitleOff, H / 2) }, w: null, h: null, r: null, pad: null,
           }));
         }
         continue;
@@ -25579,7 +25594,6 @@ function createDiagramCompiler(env = {}) {
   const DG_OVERLAP_TOL = 2;        // px, between two drawn shapes
   function dgOverlapWarnings(model, states, frames, frameBoxes, warn) {
     const authored = model.nodes.filter(n => !n.synth);
-    if (authored.length < 2) return;
     // **The overlap is said in rows, and the px beside it are named as the
     // drawing's own.** The message used to carry px alone, and a px here is
     // not a px in the room: a figure is scaled to fill its canvas, by about
@@ -25636,6 +25650,34 @@ function createDiagramCompiler(env = {}) {
       }
       return best;
     };
+    // A plot's axis titles and its tick numbers are generated, so the pair
+    // check below never meets them - and they are the one pair the compiler
+    // places itself, by offsets it has to get right for every aspect. A title
+    // standing on its tick row is the compiler's defect rather than the
+    // author's, but it is said the same way so it cannot ship unnoticed.
+    const byId = new Map(model.nodes.map(n => [n.id, n]));
+    for (const plot of model.nodes) {
+      if (plot.frame !== 'plot' || plot.synth !== plot.id) continue;
+      for (const [title, tick] of [['xl', 'xt'], ['yl', 'yt']]) {
+        const tn = byId.get(dgPlotName(plot.id, title));
+        if (!tn) continue;
+        for (let i = 0; byId.has(dgPlotName(plot.id, tick, i)); i++) {
+          const kn = byId.get(dgPlotName(plot.id, tick, i));
+          for (let k = 0; k < states.length; k++) {
+            const st = states[k].get(tn.id), sk = states[k].get(kn.id);
+            const bt = frameBoxes[k].get(tn.id), bk = frameBoxes[k].get(kn.id);
+            if (!st || !sk || !st.visible || !sk.visible || !bt || !bk) continue;
+            const ov = inter(inkOf(tn, st, bt, frames[k]), inkOf(kn, sk, bk, frames[k]));
+            if (!ov) continue;
+            warn(`plot ${plot.id}${dgSite(plot)}: the axis title ${tn.id} overlaps the tick label `
+              + `${kn.id} by ${Math.round(ov.iw)}×${Math.round(ov.ih)} px – give the plot more `
+              + 'room round its frame (a coarser grid, or a less flat aspect)');
+            i = Infinity;
+            break;
+          }
+        }
+      }
+    }
     for (let i = 0; i < authored.length; i++) {
       for (let j = i + 1; j < authored.length; j++) {
         const a = authored[i].id, b = authored[j].id;

@@ -134,6 +134,7 @@ const GATES = [
   './canvas.mjs',
   './chains.mjs',
   './overlap.mjs',
+  './plot-axes.mjs',
   './untrusted.mjs',
   './pdf-core.mjs',
   './id-namespace.mjs',

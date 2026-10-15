@@ -12623,8 +12623,15 @@ pre.shiki .line { display: inline; }
      a scrollbar, it is a cut - the line simply ends. Reachable today at
      36rem: lectures/tutorial #diagram-beats-rule is 557px wide. Visible
      overflow lets it run into the empty margin instead, which is the one
-     place on this page where a few characters of intrusion cost nothing. */
-  pre { overflow: visible; }
+     place on this page where a few characters of intrusion cost nothing.
+     The margin is not unlimited, though: a 76-character log line in a
+     text fence ran past the sheet's edge and lost its last column, and a
+     shell one-liner loses more. So a line wraps rather than runs off -
+     pre-wrap keeps every space, overflow-wrap: anywhere breaks a token with
+     no space in it (a hash, a URL), and nothing is ever cut. The projection
+     is untouched: it scales a wide block down instead (clampZoomToWidth). */
+  pre, pre.shiki { overflow: visible; white-space: pre-wrap; overflow-wrap: anywhere; word-break: normal; }
+  pre code { white-space: inherit; }
   a { text-decoration: none; color: inherit; }
   /* On paper it is a cover page again: fills the sheet, title sitting in
      the lower third (PRD §4.4), no rule under it. */
