@@ -4652,7 +4652,18 @@ const DIAGRAM_CSS = `
    white. The tone rules below always used the child combinator; this one and
    the text rule did not, which is why the two of them were the leak. */
 .psi-diagram .dg-el > rect, .psi-diagram .dg-el > circle, .psi-diagram .dg-el > .dg-shape {
-  fill: var(--paper); stroke: var(--ink); --dg-sw: 1.4px; stroke-width: var(--dg-sw); rx: 4px;
+  fill: var(--paper); stroke: var(--ink); --dg-sw: 1.4px; stroke-width: var(--dg-sw);
+  /* The corner is the card's corner, on screen. It used to be rx: 4px, and a
+     px inside an SVG is a USER unit, so the corner scaled with the viewBox:
+     measured on a real deck, 9.1 px against a card's 10.2 on one figure,
+     less on a capped one, and .round's 13 units drew 29.6 px. --radius-card
+     is an em, and an em on a rect resolves against the rect's font-size - so
+     the font-size here is not type (a rect draws none) but the scale: the
+     body em expressed in user units. DG_CORNER_JS measures it per figure
+     (body em over the drawing's px per unit) and writes --dg-em; until it
+     has, the medium's own rule states what it is when the labels land at
+     their nominal size, which is the common case. */
+  font-size: var(--dg-em, ${DG_FONT}px); rx: var(--radius-card, 0.3em);
 }
 /* A box whose outline is not a rectangle is a <path>, so every rule below
    that paints a box has to name it too. They do it through :is(), which is
@@ -4816,7 +4827,9 @@ const DIAGRAM_CSS = `
 }
 .psi-diagram .thick > :is(rect, circle, .dg-shape), .psi-diagram .thick .dg-stroke { --dg-sw: 2.6px; stroke-width: var(--dg-sw); }
 .psi-diagram .bare > :is(rect, circle, .dg-shape) { stroke: none; }
-.psi-diagram .round > rect { rx: 13px; }
+/* The same proportion to the default corner the two classes always had,
+   13 user units to 4, now stated against the card's corner. */
+.psi-diagram .round > rect { rx: calc(var(--radius-card, 0.3em) * 3.25); }
 .psi-diagram .sharp > rect { rx: 0; }
 .psi-diagram .bold text { font-weight: 600; }
 /* the upright serif, for a label that wants the reading voice rather than
@@ -4948,6 +4961,80 @@ ${dgBarFillCss()}
 }
 `;
 
+// ── diagram corners (inlined into every view, print included) ───────
+// A draw box's corner is a card's corner on screen (DIAGRAM_CSS: rx is
+// var(--radius-card) on a rect whose font-size is --dg-em). An em on a rect
+// is an em of USER units, so --dg-em has to be the body em divided by the
+// drawing's scale, and the scale is the one number CSS cannot work out: it
+// is the rendered width over the viewBox width, and a stylesheet cannot
+// divide one length by another. So it is measured here, per figure, and
+// again whenever the figure or its slide changes size - a capped figure, the
+// zoom key, the focus card, a clone in the cockpit, an edited figure.
+// clientWidth and the computed font-size are both layout values, before
+// any transform, so a mirror scaled into its cell gets the same answer as
+// the room. Nothing here is needed for a figure to draw: without it the
+// stylesheet's own estimate applies.
+const DG_CORNER_JS = `
+(() => {
+  const SEL = 'svg.psi-diagram';
+  const sync = (svg) => {
+    const vb = svg.viewBox && svg.viewBox.baseVal;
+    const w = svg.clientWidth, h = svg.clientHeight;
+    if (!vb || !(vb.width > 0) || !(vb.height > 0) || !(w > 0) || !(h > 0)) return;
+    // preserveAspectRatio meet: the smaller of the two scales is the drawing's.
+    const k = Math.min(w / vb.width, h / vb.height);
+    const em = parseFloat(getComputedStyle(svg).fontSize);
+    if (!(k > 0) || !(em > 0)) return;
+    const v = (em / k).toFixed(3) + 'px';
+    if (svg.style.getPropertyValue('--dg-em') !== v) svg.style.setProperty('--dg-em', v);
+  };
+  const ro = window.ResizeObserver ? new ResizeObserver(entries => {
+    for (const e of entries) {
+      const t = e.target;
+      if (t.matches(SEL)) sync(t); else t.querySelectorAll(SEL).forEach(sync);
+    }
+  }) : null;
+  const seen = new WeakSet();
+  const watch = (svg) => {
+    sync(svg);
+    if (!ro || seen.has(svg)) return;
+    seen.add(svg);
+    ro.observe(svg);
+    // The zoom key moves the em and not always the drawing: a figure capped
+    // by the slide's height keeps its size while the type around it grows.
+    // The slide around it changes size either way.
+    const host = svg.closest('.chunk') || svg.parentElement;
+    if (host && !seen.has(host)) { seen.add(host); ro.observe(host); }
+  };
+  const scan = (root) => {
+    if (root.nodeType !== 1) return;
+    if (root.matches(SEL)) watch(root);
+    root.querySelectorAll(SEL).forEach(watch);
+  };
+  scan(document.documentElement);
+  // Figures arrive later too: the focus card, the cockpit's mirror and the
+  // editor all put a clone or a recompiled drawing into the page, and a
+  // clone carries the original's --dg-em for a box of another size.
+  if (window.MutationObserver) {
+    new MutationObserver(records => {
+      for (const r of records) r.addedNodes.forEach(scan);
+    }).observe(document.documentElement, { childList: true, subtree: true });
+  }
+  // A viewBox swap (the live box, the editor's pinned box) changes the scale
+  // without a resize when the box keeps its width.
+  window.dgSyncCorners = (svg) => (svg ? sync(svg) : document.querySelectorAll(SEL).forEach(sync));
+  // Print lays the page out again at paper width; a value measured on the
+  // screen would ride along on the inline style.
+  const again = () => document.querySelectorAll(SEL).forEach(sync);
+  window.addEventListener('beforeprint', again);
+  window.addEventListener('afterprint', again);
+  if (window.matchMedia) {
+    const mq = window.matchMedia('print');
+    if (mq.addEventListener) mq.addEventListener('change', again);
+  }
+})();
+`;
+
 // ── diagram runtime (inlined into the live views) ───────────────────
 // Interpolates the precomputed per-step vectors. There is no layout here
 // on purpose: the browser is handed numbers, not a model.
@@ -4990,6 +5077,7 @@ function dgUseLiveViewBox(svg) {
   const w = Number(svg.getAttribute('width'));
   const r = Number(svg.dataset.liveRatio);
   if (w && r) svg.setAttribute('height', String(Math.round(w * r)));
+  if (window.dgSyncCorners) window.dgSyncCorners(svg);
 }
 
 function dgApplyVec(el, kind, v) {
@@ -11392,7 +11480,7 @@ ${anonHtml}
 ${toc}
 ${pulseTop}${namedHtml}
 ${pulseEnd}</main>
-<script>${PRINT_JS}</script>
+<script>${PRINT_JS}${DG_CORNER_JS}</script>
 ${pulseScript}${readerOn ? `${readerData}<script>${PRINT_READER_JS}${PRINT_HIGHLIGHTS_JS}</script>\n` : ''}</body>
 </html>
 `;
@@ -12479,6 +12567,10 @@ figure.figure-video video { max-height: 34rem; }
    that could not honour them because its box was always full width. */
 main .psi-diagram {
   --dg-fig-size: 0.9rem;
+  /* The body em (1rem) in user units while the type term binds: a base
+     label of DG_FONT = 15 units lands at 0.9rem, so 1rem is 15 / 0.9.
+     DG_CORNER_JS replaces it with the measured value (see DIAGRAM_CSS). */
+  --dg-em: ${(DG_FONT / 0.9).toFixed(3)}px;
   --dg-box-w: min(100%, calc(var(--dg-type-w, 100000) * var(--dg-fig-size)),
                   calc(34rem * var(--dg-ar, 1)));
   width: var(--dg-box-w);
@@ -16558,6 +16650,7 @@ ${commandsJs()}
 const LECTURE_TITLE = ${titleJson};
 const VIEW_DEFAULTS = ${jsonForScript(defaults)};
 const LINK_QR = ${jsonForScript(linkQrMap(columnsHtml))};
+${DG_CORNER_JS}
 ${DIAGRAM_JS}
 ${AUDIENCE_JS}
 </script>
@@ -17608,6 +17701,10 @@ figure.figure-img svg {
   --dg-fit-ink-x: var(--dg-live-ink-x, var(--dg-ink-x, 0));
 }
 .chunk .psi-diagram {
+  /* The body em in user units while the width term below binds: a base
+     label of DG_FONT units lands at 1em times --figure-type. DG_CORNER_JS
+     replaces it with the measured value (corners, see DIAGRAM_CSS). */
+  --dg-em: calc(${DG_FONT}px / var(--figure-type, 1));
   --dg-box-w: min(calc(var(--dg-fit-w) * 1em * var(--figure-type, 1)),
                   calc(var(--slide-h, 100vh) * 0.62 * var(--dg-fit-ar)));
   width: var(--dg-box-w);
@@ -27658,6 +27755,7 @@ const LECTURE_TITLE = ${titleJson};
 const VIEW_DEFAULTS = ${jsonForScript(defaults)};
 const LINK_QR = ${jsonForScript(linkQrMap(columnsHtml))};
 const SOUFFLEUSE = ${souffleuseJs};
+${DG_CORNER_JS}
 ${DIAGRAM_JS}
 ${AUDIENCE_JS}
 ${SPEAKER_JS}${souffleuseRuntime}

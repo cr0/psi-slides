@@ -66,6 +66,11 @@ export const DG_UNIT = [120, 72];     // default grid cell, px
 // against one another.
 export const DG_FRAME_RE = /^\d+(?:\.\d+)?x\d+(?:\.\d+)?$/;
 export const DG_FONT = 15;            // base label size, px
+// A box's corner in user units, as the markup states it: a card's corner
+// (--radius-card, 0.3em) at the base label's size. Only what a reader with
+// no stylesheet sees - the host's DIAGRAM_CSS sets rx from --radius-card and
+// the figure's measured scale, so on screen the corner is the card's exactly.
+export const DG_CORNER = DG_FONT * 0.3;
 export const DG_LINE_H = 1.25;        // line height, multiples of font size
 export const DG_PAD_X = 13;           // box padding, px
 export const DG_PAD_Y = 9;
@@ -9633,7 +9638,7 @@ export function createDiagramCompiler(env = {}) {
             inner += `<path id="${prefix}${e.id}--lift" class="dg-lift" aria-hidden="true"${t} d="${dgShapeD(shape, v[0], v[1], v[2], v[3])}"/>`;
           } else {
             kinds[e.id + '--lift'] = 'rect';
-            inner += `<rect id="${prefix}${e.id}--lift" class="dg-lift" aria-hidden="true"${t} x="${v[0].toFixed(2)}" y="${v[1].toFixed(2)}" width="${v[2].toFixed(2)}" height="${v[3].toFixed(2)}" rx="4"/>`;
+            inner += `<rect id="${prefix}${e.id}--lift" class="dg-lift" aria-hidden="true"${t} x="${v[0].toFixed(2)}" y="${v[1].toFixed(2)}" width="${v[2].toFixed(2)}" height="${v[3].toFixed(2)}" rx="${DG_CORNER}"/>`;
           }
         }
         if (shape) {
@@ -9641,7 +9646,7 @@ export function createDiagramCompiler(env = {}) {
           inner += `<path id="${prefix}${e.id}--r" class="dg-shape" d="${dgShapeD(shape, v[0], v[1], v[2], v[3])}"/>`;
         } else {
           kinds[e.id + '--r'] = 'rect';
-          inner += `<rect id="${prefix}${e.id}--r" x="${v[0].toFixed(2)}" y="${v[1].toFixed(2)}" width="${v[2].toFixed(2)}" height="${v[3].toFixed(2)}" rx="4"/>`;
+          inner += `<rect id="${prefix}${e.id}--r" x="${v[0].toFixed(2)}" y="${v[1].toFixed(2)}" width="${v[2].toFixed(2)}" height="${v[3].toFixed(2)}" rx="${DG_CORNER}"/>`;
         }
       } else if (kind === 'dot') {
         kinds[e.id + '--c'] = 'circle';
@@ -9685,7 +9690,7 @@ export function createDiagramCompiler(env = {}) {
         if (kind === 'edge' && frames.some(fr => fr.geom.has(e.id + '--r'))) {
           kinds[e.id + '--r'] = 'rect';
           const v = g('--r') || frames[0].geom.get(e.id + '--r') || [0, 0, 0, 0];
-          inner += `<rect id="${prefix}${e.id}--r" x="${v[0].toFixed(2)}" y="${v[1].toFixed(2)}" width="${v[2].toFixed(2)}" height="${v[3].toFixed(2)}" rx="4"/>`;
+          inner += `<rect id="${prefix}${e.id}--r" x="${v[0].toFixed(2)}" y="${v[1].toFixed(2)}" width="${v[2].toFixed(2)}" height="${v[3].toFixed(2)}" rx="${DG_CORNER}"/>`;
         }
       } else if (kind === 'text' && frames.some(f => f.geom.has(e.id + '--r'))) {
         // The ground behind a free text, when it has one. Same drawable as a
@@ -9694,7 +9699,7 @@ export function createDiagramCompiler(env = {}) {
         // paper, a text defaults to see-through".
         kinds[e.id + '--r'] = 'rect';
         const v = g('--r') || frames[0].geom.get(e.id + '--r') || [0, 0, 0, 0];
-        inner += `<rect id="${prefix}${e.id}--r" x="${v[0].toFixed(2)}" y="${v[1].toFixed(2)}" width="${v[2].toFixed(2)}" height="${v[3].toFixed(2)}" rx="4"/>`;
+        inner += `<rect id="${prefix}${e.id}--r" x="${v[0].toFixed(2)}" y="${v[1].toFixed(2)}" width="${v[2].toFixed(2)}" height="${v[3].toFixed(2)}" rx="${DG_CORNER}"/>`;
       }
       const variants = labelIndex.get(e.id) || [];
       variants.forEach((text, i) => {

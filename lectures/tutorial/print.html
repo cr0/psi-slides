@@ -1082,6 +1082,10 @@ figure.figure-video video { max-height: 34rem; }
    that could not honour them because its box was always full width. */
 main .psi-diagram {
   --dg-fig-size: 0.9rem;
+  /* The body em (1rem) in user units while the type term binds: a base
+     label of DG_FONT = 15 units lands at 0.9rem, so 1rem is 15 / 0.9.
+     DG_CORNER_JS replaces it with the measured value (see DIAGRAM_CSS). */
+  --dg-em: 16.667px;
   --dg-box-w: min(100%, calc(var(--dg-type-w, 100000) * var(--dg-fig-size)),
                   calc(34rem * var(--dg-ar, 1)));
   width: var(--dg-box-w);
@@ -2136,7 +2140,18 @@ body[data-reader=on] main :is(pre, .math-display) { position: relative; }
    white. The tone rules below always used the child combinator; this one and
    the text rule did not, which is why the two of them were the leak. */
 .psi-diagram .dg-el > rect, .psi-diagram .dg-el > circle, .psi-diagram .dg-el > .dg-shape {
-  fill: var(--paper); stroke: var(--ink); --dg-sw: 1.4px; stroke-width: var(--dg-sw); rx: 4px;
+  fill: var(--paper); stroke: var(--ink); --dg-sw: 1.4px; stroke-width: var(--dg-sw);
+  /* The corner is the card's corner, on screen. It used to be rx: 4px, and a
+     px inside an SVG is a USER unit, so the corner scaled with the viewBox:
+     measured on a real deck, 9.1 px against a card's 10.2 on one figure,
+     less on a capped one, and .round's 13 units drew 29.6 px. --radius-card
+     is an em, and an em on a rect resolves against the rect's font-size - so
+     the font-size here is not type (a rect draws none) but the scale: the
+     body em expressed in user units. DG_CORNER_JS measures it per figure
+     (body em over the drawing's px per unit) and writes --dg-em; until it
+     has, the medium's own rule states what it is when the labels land at
+     their nominal size, which is the common case. */
+  font-size: var(--dg-em, 15px); rx: var(--radius-card, 0.3em);
 }
 /* A box whose outline is not a rectangle is a <path>, so every rule below
    that paints a box has to name it too. They do it through :is(), which is
@@ -2300,7 +2315,9 @@ body[data-reader=on] main :is(pre, .math-display) { position: relative; }
 }
 .psi-diagram .thick > :is(rect, circle, .dg-shape), .psi-diagram .thick .dg-stroke { --dg-sw: 2.6px; stroke-width: var(--dg-sw); }
 .psi-diagram .bare > :is(rect, circle, .dg-shape) { stroke: none; }
-.psi-diagram .round > rect { rx: 13px; }
+/* The same proportion to the default corner the two classes always had,
+   13 user units to 4, now stated against the card's corner. */
+.psi-diagram .round > rect { rx: calc(var(--radius-card, 0.3em) * 3.25); }
 .psi-diagram .sharp > rect { rx: 0; }
 .psi-diagram .bold text { font-weight: 600; }
 /* the upright serif, for a label that wants the reading voice rather than
@@ -2607,11 +2624,11 @@ by using it.</p>
 <g id="psiINT-dg1-edge-4" data-base="dg-el dg-edge" class="dg-el dg-edge elbow one-head"><path id="psiINT-dg1-edge-4--p" class="dg-stroke" d="M-13.02 70.75L71.65 70.75L71.65 102.50L148.67 102.50" fill="none"/><path id="psiINT-dg1-edge-4--h" class="dg-head" d="M156.32 102.50L147.32 106.46L147.32 98.54Z"/></g>
 <g id="psiINT-dg1-edge-5" data-base="dg-el dg-edge" class="dg-el dg-edge elbow one-head"><path id="psiINT-dg1-edge-5--p" class="dg-stroke" d="M-13.02 70.75L71.65 70.75L71.65 166.00L148.67 166.00" fill="none"/><path id="psiINT-dg1-edge-5--h" class="dg-head" d="M156.32 166.00L147.32 169.96L147.32 162.04Z"/></g>
 <g id="psiINT-dg1-sync" data-base="dg-el dg-edge" class="dg-el dg-edge dashed muted small mono both-heads"><path id="psiINT-dg1-sync--p" class="dg-stroke" d="M322.53 102.50L360.48 102.50L360.48 166.00L322.53 166.00" fill="none"/><path id="psiINT-dg1-sync--h" class="dg-head" d="M314.88 166.00L323.88 162.04L323.88 169.96Z"/><path id="psiINT-dg1-sync--h2" class="dg-head" d="M314.88 102.50L323.88 98.54L323.88 106.46Z"/><g id="psiINT-dg1-sync--lw0" data-lab="sync--l" class="dg-lwrap" transform="translate(405.58,134.25)"><g id="psiINT-dg1-sync--l0" class="dg-lbl"><text text-anchor="middle" font-size="12.00" class="dg-mono"><tspan x="0" y="-3.42">postMessage</tspan><tspan x="0" y="11.58">live sync</tspan></text></g></g></g>
-<g id="psiINT-dg1-notes" data-base="dg-el dg-box" class="dg-el dg-box mono"><rect id="psiINT-dg1-notes--r" x="156.32" y="12.97" width="158.56" height="52.06" rx="4"/><g id="psiINT-dg1-notes--lw0" data-lab="notes--l" class="dg-lwrap" transform="translate(235.60,39.00)"><g id="psiINT-dg1-notes--l0" class="dg-lbl"><text text-anchor="middle" font-size="15.00" class="dg-mono"><tspan x="0" y="-4.27">print-notes.html</tspan><tspan x="0" y="14.48">document + notes</tspan></text></g></g></g>
-<g id="psiINT-dg1-doc" data-base="dg-el dg-box" class="dg-el dg-box mono"><rect id="psiINT-dg1-doc--r" x="156.32" y="-50.53" width="158.56" height="52.06" rx="4"/><g id="psiINT-dg1-doc--lw0" data-lab="doc--l" class="dg-lwrap" transform="translate(235.60,-24.50)"><g id="psiINT-dg1-doc--l0" class="dg-lbl"><text text-anchor="middle" font-size="15.00" class="dg-mono"><tspan x="0" y="-4.27">print.html</tspan><tspan x="0" y="14.48">the document</tspan></text></g></g></g>
-<g id="psiINT-dg1-aud" data-base="dg-el dg-box" class="dg-el dg-box mono"><rect id="psiINT-dg1-aud--r" x="156.32" y="76.47" width="158.56" height="52.06" rx="4"/><g id="psiINT-dg1-aud--lw0" data-lab="aud--l" class="dg-lwrap" transform="translate(235.60,102.50)"><g id="psiINT-dg1-aud--l0" class="dg-lbl"><text text-anchor="middle" font-size="15.00" class="dg-mono"><tspan x="0" y="-4.27">audience.html</tspan><tspan x="0" y="14.48">the projector</tspan></text></g></g></g>
-<g id="psiINT-dg1-spk" data-base="dg-el dg-box" class="dg-el dg-box mono"><rect id="psiINT-dg1-spk--r" x="156.32" y="139.97" width="158.56" height="52.06" rx="4"/><g id="psiINT-dg1-spk--lw0" data-lab="spk--l" class="dg-lwrap" transform="translate(235.60,166.00)"><g id="psiINT-dg1-spk--l0" class="dg-lbl"><text text-anchor="middle" font-size="15.00" class="dg-mono"><tspan x="0" y="-4.27">speaker.html</tspan><tspan x="0" y="14.48">the cockpit</tspan></text></g></g></g>
-<g id="psiINT-dg1-src" data-base="dg-el dg-box" class="dg-el dg-box tone-3 mono"><rect id="psiINT-dg1-src--r" x="-108.58" y="44.72" width="95.56" height="52.06" rx="4"/><g id="psiINT-dg1-src--lw0" data-lab="src--l" class="dg-lwrap" transform="translate(-60.80,70.75)"><g id="psiINT-dg1-src--l0" class="dg-lbl"><text text-anchor="middle" font-size="15.00" class="dg-mono"><tspan x="0" y="-4.27">source.md</tspan><tspan x="0" y="14.48">one file</tspan></text></g></g></g>
+<g id="psiINT-dg1-notes" data-base="dg-el dg-box" class="dg-el dg-box mono"><rect id="psiINT-dg1-notes--r" x="156.32" y="12.97" width="158.56" height="52.06" rx="4.5"/><g id="psiINT-dg1-notes--lw0" data-lab="notes--l" class="dg-lwrap" transform="translate(235.60,39.00)"><g id="psiINT-dg1-notes--l0" class="dg-lbl"><text text-anchor="middle" font-size="15.00" class="dg-mono"><tspan x="0" y="-4.27">print-notes.html</tspan><tspan x="0" y="14.48">document + notes</tspan></text></g></g></g>
+<g id="psiINT-dg1-doc" data-base="dg-el dg-box" class="dg-el dg-box mono"><rect id="psiINT-dg1-doc--r" x="156.32" y="-50.53" width="158.56" height="52.06" rx="4.5"/><g id="psiINT-dg1-doc--lw0" data-lab="doc--l" class="dg-lwrap" transform="translate(235.60,-24.50)"><g id="psiINT-dg1-doc--l0" class="dg-lbl"><text text-anchor="middle" font-size="15.00" class="dg-mono"><tspan x="0" y="-4.27">print.html</tspan><tspan x="0" y="14.48">the document</tspan></text></g></g></g>
+<g id="psiINT-dg1-aud" data-base="dg-el dg-box" class="dg-el dg-box mono"><rect id="psiINT-dg1-aud--r" x="156.32" y="76.47" width="158.56" height="52.06" rx="4.5"/><g id="psiINT-dg1-aud--lw0" data-lab="aud--l" class="dg-lwrap" transform="translate(235.60,102.50)"><g id="psiINT-dg1-aud--l0" class="dg-lbl"><text text-anchor="middle" font-size="15.00" class="dg-mono"><tspan x="0" y="-4.27">audience.html</tspan><tspan x="0" y="14.48">the projector</tspan></text></g></g></g>
+<g id="psiINT-dg1-spk" data-base="dg-el dg-box" class="dg-el dg-box mono"><rect id="psiINT-dg1-spk--r" x="156.32" y="139.97" width="158.56" height="52.06" rx="4.5"/><g id="psiINT-dg1-spk--lw0" data-lab="spk--l" class="dg-lwrap" transform="translate(235.60,166.00)"><g id="psiINT-dg1-spk--l0" class="dg-lbl"><text text-anchor="middle" font-size="15.00" class="dg-mono"><tspan x="0" y="-4.27">speaker.html</tspan><tspan x="0" y="14.48">the cockpit</tspan></text></g></g></g>
+<g id="psiINT-dg1-src" data-base="dg-el dg-box" class="dg-el dg-box tone-3 mono"><rect id="psiINT-dg1-src--r" x="-108.58" y="44.72" width="95.56" height="52.06" rx="4.5"/><g id="psiINT-dg1-src--lw0" data-lab="src--l" class="dg-lwrap" transform="translate(-60.80,70.75)"><g id="psiINT-dg1-src--l0" class="dg-lbl"><text text-anchor="middle" font-size="15.00" class="dg-mono"><tspan x="0" y="-4.27">source.md</tspan><tspan x="0" y="14.48">one file</tspan></text></g></g></g>
 <g id="psiINT-dg1-bjs" data-base="dg-el dg-text" class="dg-el dg-text muted small mono"><g id="psiINT-dg1-bjs--lw0" data-lab="bjs--l" class="dg-lwrap" transform="translate(-5.74,53.07)"><g id="psiINT-dg1-bjs--l0" class="dg-lbl"><text text-anchor="start" font-size="12.00" class="dg-mono"><tspan x="0" y="4.08">build.js</tspan></text></g></g></g>
 <g id="psiINT-dg1-phl" data-base="dg-el dg-text" class="dg-el dg-text muted small mono"><g id="psiINT-dg1-phl--lw0" data-lab="phl--l" class="dg-lwrap" transform="translate(-112.64,122.56)"><g id="psiINT-dg1-phl--l0" class="dg-lbl"><text text-anchor="middle" font-size="12.00" class="dg-mono"><tspan x="0" y="4.08">images</tspan></text></g></g></g>
 </svg></figure>
@@ -3745,9 +3762,9 @@ and answer. A rule inside either half is written <code class="nb">***</code>.</p
 <figure class="figure-diagram"><svg id="psiINT-dg2-root" class="psi-diagram" viewBox="-57.33 -32.75 455.55 63.13" style="--dg-type-w:30.370;--dg-ar:7.2166;--dg-ink-x:0.02634;--dg-live-type-w:31.080;--dg-live-ar:7.2167;--dg-live-ink-x:0.03716" data-canvas="466.20 64.60 455.55 63.13" width="2000" height="277" data-live-viewbox="-62.65 -33.49 466.20 64.60" data-live-ratio="0.138567" data-steps="1" role="img" aria-label="Diagrams" preserveAspectRatio="xMidYMid meet">
 <g id="psiINT-dg2-edge-1" data-base="dg-el dg-edge" class="dg-el dg-edge one-head"><path id="psiINT-dg2-edge-1--p" class="dg-stroke" d="M45.33 0.00L117.47 0.00" fill="none"/><path id="psiINT-dg2-edge-1--h" class="dg-head" d="M125.12 0.00L116.12 3.96L116.12 -3.96Z"/><g id="psiINT-dg2-edge-1--lw0" data-lab="edge-1--l" class="dg-lwrap" transform="translate(85.22,-11.38)"><g id="psiINT-dg2-edge-1--l0" class="dg-lbl"><text text-anchor="middle" font-size="15.00"><tspan x="0" y="5.10">encrypted</tspan></text></g></g></g>
 <g id="psiINT-dg2-edge-2" data-base="dg-el dg-edge" class="dg-el dg-edge one-head"><path id="psiINT-dg2-edge-2--p" class="dg-stroke" d="M215.77 0.00L287.93 0.00" fill="none"/><path id="psiINT-dg2-edge-2--h" class="dg-head" d="M295.57 0.00L286.57 3.96L286.57 -3.96Z"/><g id="psiINT-dg2-edge-2--lw0" data-lab="edge-2--l" class="dg-lwrap" transform="translate(255.67,-11.38)"><g id="psiINT-dg2-edge-2--l0" class="dg-lbl"><text text-anchor="middle" font-size="15.00"><tspan x="0" y="5.10">recoded</tspan></text></g></g></g>
-<g id="psiINT-dg2-src" data-base="dg-el dg-box" class="dg-el dg-box"><rect id="psiINT-dg2-src--r" x="-45.33" y="-18.38" width="90.65" height="36.75" rx="4"/><g id="psiINT-dg2-src--lw0" data-lab="src--l" class="dg-lwrap" transform="translate(0.00,0.00)"><g id="psiINT-dg2-src--l0" class="dg-lbl"><text text-anchor="middle" font-size="15.00"><tspan x="0" y="5.10">Sender</tspan></text></g></g></g>
-<g id="psiINT-dg2-mix" data-base="dg-el dg-box" class="dg-el dg-box"><rect id="psiINT-dg2-mix--r" x="125.12" y="-18.38" width="90.65" height="36.75" rx="4"/><g id="psiINT-dg2-mix--lw0" data-lab="mix--l" class="dg-lwrap" transform="translate(170.45,0.00)"><g id="psiINT-dg2-mix--l0" class="dg-lbl"><text text-anchor="middle" font-size="15.00"><tspan x="0" y="5.10">Mix</tspan></text></g></g></g>
-<g id="psiINT-dg2-dst" data-base="dg-el dg-box" class="dg-el dg-box"><rect id="psiINT-dg2-dst--r" x="295.57" y="-18.38" width="90.65" height="36.75" rx="4"/><g id="psiINT-dg2-dst--lw0" data-lab="dst--l" class="dg-lwrap" transform="translate(340.90,0.00)"><g id="psiINT-dg2-dst--l0" class="dg-lbl"><text text-anchor="middle" font-size="15.00"><tspan x="0" y="5.10">Receiver</tspan></text></g></g></g>
+<g id="psiINT-dg2-src" data-base="dg-el dg-box" class="dg-el dg-box"><rect id="psiINT-dg2-src--r" x="-45.33" y="-18.38" width="90.65" height="36.75" rx="4.5"/><g id="psiINT-dg2-src--lw0" data-lab="src--l" class="dg-lwrap" transform="translate(0.00,0.00)"><g id="psiINT-dg2-src--l0" class="dg-lbl"><text text-anchor="middle" font-size="15.00"><tspan x="0" y="5.10">Sender</tspan></text></g></g></g>
+<g id="psiINT-dg2-mix" data-base="dg-el dg-box" class="dg-el dg-box"><rect id="psiINT-dg2-mix--r" x="125.12" y="-18.38" width="90.65" height="36.75" rx="4.5"/><g id="psiINT-dg2-mix--lw0" data-lab="mix--l" class="dg-lwrap" transform="translate(170.45,0.00)"><g id="psiINT-dg2-mix--l0" class="dg-lbl"><text text-anchor="middle" font-size="15.00"><tspan x="0" y="5.10">Mix</tspan></text></g></g></g>
+<g id="psiINT-dg2-dst" data-base="dg-el dg-box" class="dg-el dg-box"><rect id="psiINT-dg2-dst--r" x="295.57" y="-18.38" width="90.65" height="36.75" rx="4.5"/><g id="psiINT-dg2-dst--lw0" data-lab="dst--l" class="dg-lwrap" transform="translate(340.90,0.00)"><g id="psiINT-dg2-dst--l0" class="dg-lbl"><text text-anchor="middle" font-size="15.00"><tspan x="0" y="5.10">Receiver</tspan></text></g></g></g>
 </svg></figure>
 
 
@@ -3776,10 +3793,10 @@ and answer. A rule inside either half is written <code class="nb">***</code>.</p
 <g id="psiINT-dg3-edge-2" data-base="dg-el dg-edge" class="dg-el dg-edge one-head"><path id="psiINT-dg3-edge-2--p" class="dg-stroke" d="M211.57 0.00L279.53 0.00" fill="none"/><path id="psiINT-dg3-edge-2--h" class="dg-head" d="M287.18 0.00L278.18 3.96L278.18 -3.96Z"/><g id="psiINT-dg3-edge-2--lw0" data-lab="edge-2--l" class="dg-lwrap" transform="translate(249.38,-11.38)"><g id="psiINT-dg3-edge-2--l0" class="dg-lbl"><text text-anchor="middle" font-size="15.00"><tspan x="0" y="5.10">recoded</tspan></text></g></g></g>
 <g id="psiINT-dg3-leak" data-base="dg-el dg-edge" class="dg-el dg-edge dashed one-head"><path id="psiINT-dg3-leak--p" class="dg-stroke" d="M166.25 18.38L166.25 75.52" fill="none"/><path id="psiINT-dg3-leak--h" class="dg-head" d="M166.25 83.17L162.29 74.17L170.21 74.17Z"/></g>
 <g id="psiINT-dg3-why--lead" data-base="dg-el dg-edge" class="dg-el dg-edge no-head muted"><path id="psiINT-dg3-why--lead--p" class="dg-stroke" d="M299.28 101.55L166.25 50.77" fill="none"/><path id="psiINT-dg3-why--lead--h" class="dg-head" d="M166.25 50.77L166.25 50.77L166.25 50.77Z"/></g>
-<g id="psiINT-dg3-src" data-base="dg-el dg-box" class="dg-el dg-box"><rect id="psiINT-dg3-src--r" x="-45.33" y="-18.38" width="90.65" height="36.75" rx="4"/><g id="psiINT-dg3-src--lw0" data-lab="src--l" class="dg-lwrap" transform="translate(0.00,0.00)"><g id="psiINT-dg3-src--l0" class="dg-lbl"><text text-anchor="middle" font-size="15.00"><tspan x="0" y="5.10">Sender</tspan></text></g></g></g>
-<g id="psiINT-dg3-mix" data-base="dg-el dg-box" class="dg-el dg-box"><rect id="psiINT-dg3-mix--r" x="120.92" y="-18.38" width="90.65" height="36.75" rx="4"/><g id="psiINT-dg3-mix--lw0" data-lab="mix--l" class="dg-lwrap" transform="translate(166.25,0.00)"><g id="psiINT-dg3-mix--l0" class="dg-lbl"><text text-anchor="middle" font-size="15.00"><tspan x="0" y="5.10">Mix</tspan></text></g></g></g>
-<g id="psiINT-dg3-dst" data-base="dg-el dg-box" class="dg-el dg-box"><rect id="psiINT-dg3-dst--r" x="287.18" y="-18.38" width="90.65" height="36.75" rx="4"/><g id="psiINT-dg3-dst--lw0" data-lab="dst--l" class="dg-lwrap" transform="translate(332.50,0.00)"><g id="psiINT-dg3-dst--l0" class="dg-lbl"><text text-anchor="middle" font-size="15.00"><tspan x="0" y="5.10">Receiver</tspan></text></g></g></g>
-<g id="psiINT-dg3-log" data-base="dg-el dg-box" class="dg-el dg-box dashed"><rect id="psiINT-dg3-log--r" x="126.10" y="83.17" width="80.30" height="36.75" rx="4"/><g id="psiINT-dg3-log--lw0" data-lab="log--l" class="dg-lwrap" transform="translate(166.25,101.55)"><g id="psiINT-dg3-log--l0" class="dg-lbl"><text text-anchor="middle" font-size="15.00"><tspan x="0" y="5.10">Logfile</tspan></text></g></g></g>
+<g id="psiINT-dg3-src" data-base="dg-el dg-box" class="dg-el dg-box"><rect id="psiINT-dg3-src--r" x="-45.33" y="-18.38" width="90.65" height="36.75" rx="4.5"/><g id="psiINT-dg3-src--lw0" data-lab="src--l" class="dg-lwrap" transform="translate(0.00,0.00)"><g id="psiINT-dg3-src--l0" class="dg-lbl"><text text-anchor="middle" font-size="15.00"><tspan x="0" y="5.10">Sender</tspan></text></g></g></g>
+<g id="psiINT-dg3-mix" data-base="dg-el dg-box" class="dg-el dg-box"><rect id="psiINT-dg3-mix--r" x="120.92" y="-18.38" width="90.65" height="36.75" rx="4.5"/><g id="psiINT-dg3-mix--lw0" data-lab="mix--l" class="dg-lwrap" transform="translate(166.25,0.00)"><g id="psiINT-dg3-mix--l0" class="dg-lbl"><text text-anchor="middle" font-size="15.00"><tspan x="0" y="5.10">Mix</tspan></text></g></g></g>
+<g id="psiINT-dg3-dst" data-base="dg-el dg-box" class="dg-el dg-box"><rect id="psiINT-dg3-dst--r" x="287.18" y="-18.38" width="90.65" height="36.75" rx="4.5"/><g id="psiINT-dg3-dst--lw0" data-lab="dst--l" class="dg-lwrap" transform="translate(332.50,0.00)"><g id="psiINT-dg3-dst--l0" class="dg-lbl"><text text-anchor="middle" font-size="15.00"><tspan x="0" y="5.10">Receiver</tspan></text></g></g></g>
+<g id="psiINT-dg3-log" data-base="dg-el dg-box" class="dg-el dg-box dashed"><rect id="psiINT-dg3-log--r" x="126.10" y="83.17" width="80.30" height="36.75" rx="4.5"/><g id="psiINT-dg3-log--lw0" data-lab="log--l" class="dg-lwrap" transform="translate(166.25,101.55)"><g id="psiINT-dg3-log--l0" class="dg-lbl"><text text-anchor="middle" font-size="15.00"><tspan x="0" y="5.10">Logfile</tspan></text></g></g></g>
 <g id="psiINT-dg3-why" data-base="dg-el dg-text" class="dg-el dg-text hand"><g id="psiINT-dg3-why--lw0" data-lab="why--l" class="dg-lwrap" transform="translate(307.20,101.55)"><g id="psiINT-dg3-why--l0" class="dg-lbl"><text text-anchor="start" font-size="15.00"><tspan x="0" y="-4.27">this is where</tspan><tspan x="0" y="14.48">the anonymity ends</tspan></text></g></g></g>
 </svg><figcaption class="dg-hint"></figcaption></figure>
 
@@ -4107,6 +4124,65 @@ and answer. A rule inside either half is written <code class="nb">***</code>.</p
     else return;
     e.preventDefault();
   });
+})();
+
+(() => {
+  const SEL = 'svg.psi-diagram';
+  const sync = (svg) => {
+    const vb = svg.viewBox && svg.viewBox.baseVal;
+    const w = svg.clientWidth, h = svg.clientHeight;
+    if (!vb || !(vb.width > 0) || !(vb.height > 0) || !(w > 0) || !(h > 0)) return;
+    // preserveAspectRatio meet: the smaller of the two scales is the drawing's.
+    const k = Math.min(w / vb.width, h / vb.height);
+    const em = parseFloat(getComputedStyle(svg).fontSize);
+    if (!(k > 0) || !(em > 0)) return;
+    const v = (em / k).toFixed(3) + 'px';
+    if (svg.style.getPropertyValue('--dg-em') !== v) svg.style.setProperty('--dg-em', v);
+  };
+  const ro = window.ResizeObserver ? new ResizeObserver(entries => {
+    for (const e of entries) {
+      const t = e.target;
+      if (t.matches(SEL)) sync(t); else t.querySelectorAll(SEL).forEach(sync);
+    }
+  }) : null;
+  const seen = new WeakSet();
+  const watch = (svg) => {
+    sync(svg);
+    if (!ro || seen.has(svg)) return;
+    seen.add(svg);
+    ro.observe(svg);
+    // The zoom key moves the em and not always the drawing: a figure capped
+    // by the slide's height keeps its size while the type around it grows.
+    // The slide around it changes size either way.
+    const host = svg.closest('.chunk') || svg.parentElement;
+    if (host && !seen.has(host)) { seen.add(host); ro.observe(host); }
+  };
+  const scan = (root) => {
+    if (root.nodeType !== 1) return;
+    if (root.matches(SEL)) watch(root);
+    root.querySelectorAll(SEL).forEach(watch);
+  };
+  scan(document.documentElement);
+  // Figures arrive later too: the focus card, the cockpit's mirror and the
+  // editor all put a clone or a recompiled drawing into the page, and a
+  // clone carries the original's --dg-em for a box of another size.
+  if (window.MutationObserver) {
+    new MutationObserver(records => {
+      for (const r of records) r.addedNodes.forEach(scan);
+    }).observe(document.documentElement, { childList: true, subtree: true });
+  }
+  // A viewBox swap (the live box, the editor's pinned box) changes the scale
+  // without a resize when the box keeps its width.
+  window.dgSyncCorners = (svg) => (svg ? sync(svg) : document.querySelectorAll(SEL).forEach(sync));
+  // Print lays the page out again at paper width; a value measured on the
+  // screen would ride along on the inline style.
+  const again = () => document.querySelectorAll(SEL).forEach(sync);
+  window.addEventListener('beforeprint', again);
+  window.addEventListener('afterprint', again);
+  if (window.matchMedia) {
+    const mq = window.matchMedia('print');
+    if (mq.addEventListener) mq.addEventListener('change', again);
+  }
 })();
 </script>
 <script data-host="https://pulse.psi.uni-bamberg.de" data-page="psi-slides – a guided tour">/*! Pulse Embed v2 – Lehrstuhl für Privatsphäre und Sicherheit in Informationssystemen, Universität Bamberg.

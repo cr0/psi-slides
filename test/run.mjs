@@ -72,6 +72,7 @@ const SPECS = [
   './figure-edge.mjs',
   './frame-fade.mjs',
   './figure-dotted.mjs',
+  './figure-corners.mjs',
   './reader.mjs',
   './print-code-wrap.mjs',
 ];

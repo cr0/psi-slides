@@ -69,6 +69,19 @@ from building the same way is a major version.
 
 ### Fixed
 
+- **A `::: draw` box has a card's corner, on screen.** Boxes rounded with
+  `rx: 4px`, and a px inside an SVG is a user unit, so the corner scaled with
+  the viewBox: measured on a course deck, 9.1 px beside a body-size card's
+  10.2 px, less on a figure the slide's height caps, and a `.round`
+  container 29.6 px. The rect now rounds with `var(--radius-card)` like a
+  card, and its font-size is `--dg-em`, the body em in user units, which
+  `DG_CORNER_JS` measures per figure (body em over the drawing's px per
+  unit) in all four views and again on resize, zoom, a viewBox swap, a
+  clone (focus card, cockpit, editor) and print. Until it has, the medium's
+  rule gives the value for labels at their nominal size. `.round` keeps its
+  proportion (3.25 times the default) and `.sharp` stays square; the markup's
+  own `rx` is `DG_CORNER` (4.5 units, a card's corner at the base label).
+  `test/figure-corners.mjs` holds it, capped figure and print media included.
 - **A cover, a closing slide and a divider are framed as the frame they
   are.** The camera centres a chunk on its content box, which is right for an
   ordinary slide and wrong for the slides pinned to the slide's height so
