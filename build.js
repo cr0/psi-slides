@@ -2261,7 +2261,9 @@ function iconStyleTag() {
 .cards.rows li > :is(strong, b):first-child:has(> .psi-icon:first-child):not(:has(> :not(.psi-icon))) {
   display: flex;
   align-items: baseline;
-  column-gap: 0.3em;
+  /* no wider than the space it replaces (0.236em in IBM Plex Sans): the term
+     column is fit-content, so a wider gap takes width from the body */
+  column-gap: 0.235em;
 }
 .cards.rows li > :is(strong, b):first-child > .psi-icon:first-child { flex: none; position: relative; top: 0.1em; }
 </style>`;
