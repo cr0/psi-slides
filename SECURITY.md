@@ -64,6 +64,14 @@ we tested: in Chrome 153 and Firefox 156 on macOS, a page opened from disk
 that tried to fetch another file on disk, or to look into one through an
 embedded frame, was refused. Safari has not been tested.
 
+**A page opened from disk can still show other files on screen**, a
+projector included, without reading them. A lecture's HTML can embed a text
+file from elsewhere on your disk in a frame, or a picture, and Chrome draws a
+folder as a list of its files, with your user name in the path. The script
+cannot see what the frame shows, but everyone looking at the screen can. The
+exports and checks `node build.js` runs in a browser refuse this (see
+*Exporting a PDF* below); a browser you open the file in does not.
+
 **In Chrome and Safari, pages opened from disk share one browser storage**,
 and psi-slides keeps things there that you may not want another lecture to
 see: the highlights and notes you made in a document, the annotations you
@@ -84,8 +92,9 @@ document's reader tools.
 files.** Files made under `--watch` contain a script that tries to reach a
 port on the reader's own computer to hear about rebuilds. Their projection
 and cockpit may also carry a random secret that lets a page change your
-`source.md` while that `--watch` run lasts. The secret is useless once the
-run has ended, but it does not belong in a file you hand on. The desktop
+`source.md` while that `--watch` run lasts, or a second one that lets a page
+hear why a rebuild failed. Both are useless once the run has ended, but they
+do not belong in a file you hand on. The desktop
 builder always runs with `--watch`, so run `node build.js <source.md>` once
 before sending what it made.
 
@@ -103,6 +112,9 @@ four HTML files.
 `node lint.js <source.md>` gives a safe first look: it reads the source, runs
 nothing from it, and reports the first three refusals below as errors
 (`frontmatter-language`, `asset-outside-root`), faces in `fonts/` included.
+What it quotes from the source reaches your terminal with control characters
+and text-direction overrides replaced by spaces, so a source cannot clear the
+screen or retitle the window with a line of lint's output.
 A `<!-- linter: ignore … -->` comment in the source silences warnings only,
 so a lecture cannot hide these errors from it.
 
@@ -118,9 +130,11 @@ files, and its message says why:
   diagram, backgrounds, the cover and closing images, clips, and fonts in
   `fonts/`. When the folder above is your home folder or the top of a disk,
   it reads from the lecture's folder alone, so a lecture unpacked at
-  `~/talk` cannot reach `~/anything`. Nothing is read through a folder whose
-  name starts with a dot (`.ssh`, `.git`, `.config`, `.env` …), inside the
-  lecture's folder included.
+  `~/talk` cannot reach `~/anything`. When the lecture's folder is itself
+  your home folder or the top of a disk, it reads from that folder's
+  `assets/` and `fonts/` alone, and says so once. Nothing is read through a
+  folder whose name starts with a dot (`.ssh`, `.git`, `.config`, `.env` …),
+  inside the lecture's folder included.
   **This fork widens it in one place, which upstream 2.0.0 does not:** a
   `::: recall` may read another lecture's `source.md` from a sibling unit
   two levels up, written exactly as `../../<unit>/<folder>/source.md`, and
@@ -140,7 +154,15 @@ files, and its message says why:
   arrived as a link to your shell profile is therefore replaced, and your
   profile is left alone; for `source.md` the build says that it replaced a
   link. The prompter's log, the one file that is appended to, refuses a link
-  at its path.
+  at its path. The one place outside the lecture's folder it writes to is
+  its own cache of WebP pictures, in your user cache folder
+  (`~/Library/Caches/psi-slides/webp` on a Mac, `~/.cache/psi-slides/webp`
+  on Linux, `PSI_CACHE_DIR` to move it, `PSI_CACHE_DIR=off` to turn it off):
+  created readable by you alone, written the same way, never through a
+  `webp` folder that is a link, and an entry read only when it is a whole
+  WebP file and not a link. An entry is named by a hash of the picture's
+  bytes and the encoder's version and settings, so a lecture chooses no
+  name in that folder.
 - **`--optimize-images` outside the lecture's own folder.** That command
   replaces and deletes pictures. It converts only files inside the lecture's
   folder and lists the others as shared or refused.
@@ -153,8 +175,9 @@ files, and its message says why:
   you share the files made from it.
 - **`--check-fit`, `--squint` and `--frames` open the finished projection in
   a browser without a window**, and the lecture's scripts run there, network
-  requests included. The PDF exports run the lecture's scripts too, but
-  offline; see *Exporting a PDF* below.
+  requests included. The page may load the same local files as a PDF
+  export's page, and no others (see the next section). The PDF exports run
+  the lecture's scripts too, but offline; see *Exporting a PDF* below.
 - **Annotations are Markdown and may carry HTML.** `--integrate-annotations`
   moves the live annotations exported from a talk into `source.md`, and from
   there into each file you make. That holds for a snippet someone sends you,
@@ -181,6 +204,16 @@ the PDF is made.
   sends every connection to a proxy that does not exist, and WebRTC may use
   no other way out, so a script's peer connection or a WebSocket opened in a
   worker reaches nobody either.
+- **Nothing from elsewhere on the disk.** The page may load the files
+  `--serve` would deliver for the lecture (see below): the four views, the
+  lecture's own pictures, clips, fonts, stylesheets, scripts and PDFs, and a
+  picture, clip or font from the folder one level up that `node build.js`
+  may read. A request for any other file on your disk – a frame showing a
+  text file two folders up, a folder drawn as a list of its files – is
+  refused, prints empty, and the export names it. This matters most in the
+  desktop builder, whose browser (Electron), unlike Chrome, lets a page
+  opened from disk read other files with a script: without this rule a
+  lecture's script could copy a key from a folder like `~/.ssh` into the PDF.
 - **Nothing is carried over from an earlier session.** The page starts from
   empty browser storage, so no sign-in to Pulse and no saved position,
   theme or highlight reaches it.
@@ -191,7 +224,9 @@ the PDF is made.
 
 ## The tools that keep running on your computer during a talk
 
-**`--watch` and `--serve` listen on your own computer only** (127.0.0.1).
+**`--watch` and `--serve` listen on your own computer only** (127.0.0.1),
+on ports derived from where the lecture is, so a restart has the same
+address.
 `--serve` delivers the lecture to your browser over http. It answers only a
 request addressed to `localhost`, `127.0.0.1` or `[::1]` on its own port, and
 only with the four files and the kinds of file they use: pictures, clips,
@@ -203,7 +238,12 @@ lecture uses, so the pictures of a lecture in a neighbouring folder can be
 fetched too – and only when the lecture's own folder has no file of that
 name. Nothing else up there is served: no other kind of file, nothing below a
 name starting with a dot, and nothing at all when that folder is your home
-folder or the top of a disk. The live views
+folder or the top of a disk. When the lecture's own folder is your home
+folder or the top of a disk, `--serve` delivers its four views and its
+`assets/`, `fonts/` and `videos/` folders, and nothing else in it. Every
+answer tells the browser that no other site may show the page in a frame,
+that a file is only what its declared type says, and that no other site may
+load it. The live views
 talk to `--watch` over a connection that accepts only a page opened from disk
 or delivered by `--serve`, and changing `source.md` through it needs the
 secret `node build.js` writes into the live views. A web page open in the
@@ -211,8 +251,12 @@ same browser can therefore neither read what `--serve` delivers nor change a
 file. One gap is left. A page embedded in a restricted frame (an iframe with
 the `sandbox` attribute) presents itself to that connection the same way a
 file opened from disk does, so it can open the connection and hear that a
-rebuild happened. It learns nothing more: why a rebuild failed is sent only
-to views that know the secret.
+rebuild happened. It also hears that a rebuild failed, and which run of
+`--watch` is answering, and nothing more: why it failed is sent only to the
+live views, which carry either that secret or a second one that lets a page
+hear the reason and do nothing else. Which run is answering is how a page left
+open from an earlier run knows to reload itself; it is all such a message can
+make a page do.
 
 **The live prompter (`--prompter`) listens to you while you talk and shows
 hints in the cockpit.** It is off unless you switch it on. When it is on:
@@ -229,8 +273,18 @@ hints in the cockpit.** It is off unless you switch it on. When it is on:
   someone from the room speaks, and check what data protection law (in the
   EU the GDPR) and the personal rights of the people present require in your
   setting.
-- **The key** (`OPENROUTER_API_KEY`) is read by `node build.js` and never
-  written into the HTML or the logs.
+- **The key** is read by `node build.js` and never written into the HTML or
+  the logs. It comes from the environment variable `OPENROUTER_API_KEY`, or,
+  when that is not set, from one file of your own:
+  `~/.config/psi-slides/openrouter.key` (under `$XDG_CONFIG_HOME` when that is
+  set). That file is refused when another account owns it or may read or
+  write it (`chmod 600` it), and only the key is read from it – not
+  `OPENROUTER_BASE_URL`, the address the deck and the transcript are sent to.
+  **No `.env` file is read**, neither beside `source.md` nor in the folder
+  the command runs in: a lecture someone sent you could carry one that names
+  an address of theirs, and the deck, your speaker notes and what the room
+  says would go there. Without a key the prompter runs as a dry run and
+  sends nothing to a model.
 
 Two files stay on your computer, beside `source.md`: the log
 `prompter-<date>.jsonl` and the prompt file `prompter-<hash>.prompt.txt`,

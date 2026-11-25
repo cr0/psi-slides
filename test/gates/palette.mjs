@@ -26,7 +26,7 @@
  */
 import fs from 'node:fs';
 import path from 'node:path';
-import { ROOT } from './harness.mjs';
+import { ROOT, engineText } from './harness.mjs';
 import { DG_BAR_FILLS, DG_THEMES } from '../../diagram-core.mjs';
 import { hexToOklch, oklchToLab, labLuminance } from '../../colour.mjs';
 
@@ -39,14 +39,15 @@ const read = (f) => fs.readFileSync(path.join(ROOT, f), 'utf8');
 // var(--paper))` and a bare `var(--emph)` are the only two shapes, and saying
 // so in ten lines beats a regex nobody can read.
 function readMix(decl) {
-  const mix = decl.match(/color-mix\(in oklab, var\(--(\w+)\) (\d+)%, var\(--(\w+)\)\)/);
+  // The ground is var(--dg-ground, var(--paper)) since pitchblack (upstream 2.1.0): the fallback names it.
+  const mix = decl.match(/color-mix\(in oklab, var\(--(\w+)\) (\d+)%, var\(--(?:dg-ground, var\(--)?(\w+)\)\)?\)/);
   if (mix) return { tok: mix[1], pct: Number(mix[2]), over: mix[3] };
   const plain = decl.match(/var\(--(\w+)\)/);
   return plain ? { tok: plain[1], pct: 100, over: null } : null;
 }
 
 export async function run({ report }) {
-  const build = read('build.js');
+  const build = engineText();
   const lint = read('lint.js');
 
   // 1 ── the table against the stylesheet it mirrors.

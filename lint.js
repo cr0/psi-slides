@@ -95,14 +95,48 @@ const KNOWN_FRONTMATTER_KEYS = new Set([
   'section', 'section-mark', 'section-ink', 'section-caption',
   'lecture', 'course', 'lang', 'labels', 'style',
   'identity', 'palette',
-  'fonts', 'font', 'ligatures', 'draw-defaults', 'icons',
+  'fonts', 'font', 'ligatures', 'draw-defaults', 'icons', 'reading-parts',
   // viewer defaults
   'theme', 'collapse', 'auto-fit', 'slide-numbers', 'print-slide-numbers',
-  'editor', 'note-button', 'neighbours', 'transition', 'reader',
+  'editor', 'note-button', 'neighbours', 'transition', 'reader', 'pitchblack',
   // the live prompter. `duration:` sits at the top level rather than inside
   // the block because it is a property of the talk like `lang:` – the
   // cockpit's clock measures against it whether or not a prompter listens.
   'duration', 'prompter',
+  // the time of day the talk is planned to begin, which the cockpit's clock
+  // can be set against (speaker.md, Clock)
+  'start',
+  // what the source is: a lecture (the default) or a document, which builds
+  // print.html alone (build.js, lectureKind)
+  'kind',
+]);
+
+// Mirrors LECTURE_KINDS in build.js. An unknown word is refused there in the
+// pre-flight, so it is an error here (`unknown-kind`).
+const LECTURE_KINDS = ['lecture', 'document'];
+// What a `kind: document` does not need to hear. Every one is a warning about
+// a slide in a room - how many words fit on one, how many parts a talk is cut
+// into, a beat or a press that leads nowhere, a bold the collapse lifts out,
+// a picture behind words on the projection - and a document has no slide,
+// no room and no press. Errors are never on this list: a missing or a
+// duplicate id, an unclosed block and every refusal stay what they are.
+// The decisions, one by one, are in the psi-slides-authoring skill under
+// "A document".
+const DOCUMENT_QUIET = new Set([
+  'density', 'orphan-column', 'duplicate-marginalia', 'reveal-overuse', 'empty-beat',
+  'single-word-bold', 'text-on-picture', 'dock-narrows-measure', 'layout-too-narrow',
+  'note-advance-beyond', 'note-from-beyond', 'reveal-from-beyond', 'overlay-from-beyond',
+  'explicit-in-side', 'side-without-flip', 'figure-type-without-figure',
+]);
+// The top-level keys that change something only in a view a document does
+// not have - the projection, the cockpit, the prompter, the slide number in
+// a lecture's margin - so in a `kind: document` they are read and do
+// nothing. A warning (`document-no-op`), the unknown-frontmatter-key one a
+// layer down: the key is real, just not here.
+const DOCUMENT_NO_OP_KEYS = new Set([
+  'theme', 'font', 'collapse', 'auto-fit', 'slide-numbers', 'print-slide-numbers',
+  'editor', 'note-button', 'neighbours', 'transition', 'pitchblack',
+  'section', 'section-mark', 'duration', 'start', 'prompter',
 ]);
 
 // Mirrors VIEW_DEFAULT_SPEC in build.js: frontmatter keys that pin how a
@@ -145,6 +179,10 @@ const VIEW_DEFAULTS = {
   // reader's own highlights after it. `on` is the default; `off` ships none
   // of it and leaves the lightbox, which is not a reader tool.
   'reader': ['on', 'off'],
+  // Every dark theme on a true black ground, for a projector. `off` is the
+  // default; the palette's `pitchblack` command writes the same thing at
+  // runtime, so like note-button this is a starting value.
+  'pitchblack': ['on', 'off'],
   // Which cover composition the lecture opens with. Mirrors COVER_VARIANTS.
   'cover': ['classic', 'masthead', 'stack', 'display', 'panel', 'quote',
             'split', 'hero', 'beside', 'above'],
@@ -256,7 +294,7 @@ const STYLE_NUM_SPEC = {
   // times its viewBox measured in labels, so a large value caps the drawing
   // at the column and takes the slide's own type down with it. See the note
   // at its STYLE_SPEC entry.
-  'figure-type': [0.6, 1.6],
+  'figure-type': [0.6, 2],
   // Multiplies the display face's measured size-adjust. See the note at its
   // STYLE_SPEC entry for why the roster normalises width and this key exists.
   'display-scale': [0.6, 1.8],
@@ -270,6 +308,10 @@ const STYLE_NUM_SPEC = {
   // the STYLE_SPEC entry: 68 % of a mid-grey ink puts every caption and
   // marginal note under 4.5:1 at once, and the build measures it.
   'ink-soft': [0, 100],
+  // How far a top-level listing may grow on a slide with room to spare, as a
+  // multiple of its own size. 1 is no growth and the default. See the note at
+  // its STYLE_SPEC entry.
+  'code-fit': [1, 2],
 };
 // Mirrors IDENTITY_SPEC in build.js: the keys of the nested `identity:`
 // block. Every one of them is a colour, so the vocabulary is a list of names
@@ -343,6 +385,11 @@ const STYLE_KEYS_REMOVED = {
   neighbours: 'it is a top-level frontmatter key now (neighbours: dim | hidden), beside transition – move it out of style',
 };
 const STYLE_ENUMS = {
+  // Where a slide's free height goes: `compact` (the heading and the body
+  // together, centred) or `even` (a third above, between and below).
+  'spacing': ['compact', 'even'],
+  // Whether the slide's quieter text (--ink-soft) is grey or full ink.
+  'soft-ink': ['on', 'off'],
   // `off` takes the heading off the *slide* and leaves it in the TOC, in
   // search and in the printed document. Same key as the alignment, because
   // the two are one question - what the projection does with a heading.
@@ -394,6 +441,10 @@ const STYLE_ENUMS = {
   // Whether the printed document is set in the serif or the sans. The live
   // views answer this with `F` and with `font:`; print had no answer at all.
   'print-body': ['serif', 'sans'],
+  // Where a ::: marginalia and a ::: footnote print in the documents: the
+  // outer margin (the default, documents and lectures alike) or the blocks in
+  // the column they used to be.
+  'print-marginalia': ['inline', 'margin'],
   // How a `**bold**` phrase the derivation reads looks – live views and the
   // documents separately. Bold is a selection mark here before it is a
   // weight, which is why `plain` is a legal answer.
@@ -479,6 +530,8 @@ const LABEL_KEYS = new Set([
   'reader-next', 'reader-filter-all', 'reader-filter-notes', 'reader-export',
   'reader-import', 'reader-delete-all', 'reader-help', 'reader-help-what', 'reader-help-keys',
   'reader-help-where', 'reader-help-risk', 'reader-help-backup', 'reader-fold',
+  'reader-scheme', 'reader-scheme-auto', 'reader-scheme-light', 'reader-scheme-dark',
+  'reader-face', 'reader-face-serif', 'reader-face-sans',
   'reader-export-file',
   'reader-export-line', 'reader-imported', 'reader-import-none',
   'reader-import-skipped', 'reader-deleted-all',
@@ -574,10 +627,12 @@ function diagramImageRefs(src) {
   return refs;
 }
 
-// Mirrors the asset root in build.js (assetEscape, assetRootOf,
-// assetRootNarrowed): a build reads an asset from the lecture's folder or the
-// folder one level up - the lecture's folder alone when that one is the home
-// folder or a disk's top - links resolved, never from a dot-folder, and
+// Mirrors the asset root in local-files.mjs (assetEscape, assetRootOf,
+// assetRootNarrowed, assetRootExposed), which build.js imports: a build
+// reads an asset from the lecture's folder or the folder one level up - the
+// lecture's folder alone when that one is the home folder or a disk's top,
+// and only its assets/ and fonts/ when the lecture's folder is one of those
+// itself - links resolved, never from a dot-folder, and
 // refuses anything else before it writes a view. So a
 // reference out there is an error here, not a warning - it is a deck the
 // build hard-fails.
@@ -600,12 +655,21 @@ function assetRootOf(sourceDir, home = os.homedir()) {
   if (assetRootNarrowed(own, home)) return own;
   return parent;
 }
-// True when the folder above the lecture is the home folder or the top of a
-// disk, where "one level up" would be everything the person owns.
+// True when "one level up" would be everything the person owns: the folder
+// above the lecture is the home folder or the top of a disk, or the lecture's
+// folder is one of the two itself.
 function assetRootNarrowed(own, home = os.homedir()) {
   const parent = path.dirname(own);
-  return parent === own || parent === path.parse(parent).root || parent === realpathLoose(home);
+  const realHome = realpathLoose(home);
+  return parent === own || parent === path.parse(parent).root || parent === realHome || own === realHome;
 }
+// True when the lecture's folder is the home folder or the top of a disk, so
+// that even the lecture's folder alone is everything: only EXPOSED_FOLDERS
+// below it are read.
+function assetRootExposed(own, home = os.homedir()) {
+  return path.dirname(own) === own || own === realpathLoose(home);
+}
+const EXPOSED_FOLDERS = ['assets', 'fonts'];
 // Mirrors assetKindOf in build.js: a picture, a clip, a face, or null.
 function assetKindOf(p) {
   const ext = path.extname(String(p)).slice(1).toLowerCase();
@@ -624,6 +688,10 @@ function assetEscape(abs, sourceDir, home = os.homedir()) {
   if (!pathWithin(root, real)) return real;
   const rel = path.relative(root, real);
   if (rel && rel.split(path.sep).some(c => c.startsWith('.'))) return real;
+  if (assetRootExposed(root, home)) {
+    const parts = rel.split(path.sep);
+    if (parts.length < 2 || !EXPOSED_FOLDERS.includes(parts[0])) return real;
+  }
   // Only where the name and the file it lands on disagree about the
   // extension: a folder on the way being a link (/tmp on macOS) is not this.
   const named = path.resolve(abs);
@@ -752,7 +820,7 @@ import {
   CHUNK_SLOTS, CHUNK_STYLE_CLASSES, COLUMN_SLOTS, VALID_WIDTHS, VALID_CHUNK_CLASSES,
   CARDS_SLOTS, OVERLAY_SLOTS, BACKDROP_SLOTS, SIDE_SLOTS, DOCK_SLOTS,
   splitTail, parseTail, strayTailProblem, parseDrawOpener, parseRevealMark, parseTableTail,
-  fenceTracker, fenceOpener,
+  fenceTracker, fenceOpener, headingIdOf, RESERVED_ID_PREFIX,
 } from './tails.mjs';
 import { hexToOklch, parseHex, contrast, oklchToLab, labLuminance,
   WCAG_TEXT, WCAG_NON_TEXT } from './colour.mjs';
@@ -771,7 +839,10 @@ const ORPHAN_MIN = 2;
 // about twenty characters a line: below that a paragraph is a ribbon. The
 // widest row in the corpus, five cards in a wide chunk, is 10.4em a card and
 // passes; six would not, and six cards in a row is a table.
-const WIDTH_EM = { narrow: 28, standard: 36, wide: 52, full: 72 };
+// `bleed` is the slide itself - SLIDE_EM below, the frame in the same em. A
+// bleed chunk holds one drawing and no wrapper (bad-bleed), so nothing is
+// ever measured against it; the entry is there so widthWord() names it.
+const WIDTH_EM = { narrow: 28, standard: 36, wide: 52, full: 72, bleed: 68.4 };
 // A side dock takes its column out of the slide, so the measure a chunk
 // beside it can have is what the slide leaves: the slide's width in em
 // (16:9 at font-size 0.026 x slide-h, the viewport --check-fit uses), less
@@ -980,11 +1051,12 @@ function wordCountOf(lines) {
 // is the threshold because the honest fix is always to widen the bold into a
 // phrase that stands alone, and a two-word bold almost never does.
 //
-// Mirrors build.js's three sentence helpers rather than importing them –
-// they live inside the AUDIENCE_JS template literal, which is a string, not
-// an export. Keep them congruent: a linter that disagrees with the build
-// about where the first sentence ends reports on the wrong half of a
-// paragraph. (Backslashes are single here and doubled there for that reason.)
+// Mirrors the live runtime's three sentence helpers rather than importing
+// them – they live in runtime/audience.js, a fragment of a page's script
+// element, not a module with exports. Keep them congruent: a linter that
+// disagrees with the build about where the first sentence ends reports on the
+// wrong half of a paragraph. (Backslashes are single in both; they were
+// doubled there while the runtime was a template literal in build.js.)
 const SENTENCE_ABBREVS = new Set(['bzw','ca','vgl','etc','usw','engl','sog',
   'inkl','zzgl','ggf','evtl','al','vs','resp','Nr','Dr','Prof','Abs','Art',
   'Kap','Abb','Tab','Aufl','Hrsg','Mio','Mrd','ff','ebd','St']);
@@ -3144,8 +3216,13 @@ function lintFile(filePath) {
   // An ignore comment silences a warning and never an error. An error is a
   // deck the build refuses, and a deck somebody sent could otherwise carry
   // its own `ignore asset-outside-root` past the pre-commit gate.
+  // kind: document. Read off the header the way the other top-level keys
+  // below are, quotes and a trailing comment allowed.
+  const kindLine = header.match(/^kind:[ \t]*["']?([^"'\s#]*)["']?[ \t]*(?:#.*)?$/m);
+  const isDocument = !!kindLine && kindLine[1] === 'document';
   const add = (bodyLine, severity, rule, msg) => {
     if (severity !== 'error' && ignores.has(rule)) return;
+    if (severity !== 'error' && isDocument && DOCUMENT_QUIET.has(rule)) return;
     findings.push({
       file: filePath, line: fmLines + bodyLine, severity, rule, msg,
     });
@@ -3168,6 +3245,27 @@ function lintFile(filePath) {
         + 'looked at, so nothing on any slide changes when you edit it. Delete '
         + 'it, or check the spelling.');
       return;
+    }
+    if (m[1] === 'reading-parts') {
+      const value = m[2].replace(/\s+#.*$/, '').trim().replace(/^["']|["']$/g, '');
+      if (!['all-views', 'script-only'].includes(value)) {
+        addFm(i + 2, 'error', 'bad-reading-parts',
+          'reading-parts accepts all-views or script-only');
+      }
+      return;
+    }
+    if (m[1] === 'kind') {
+      const value = m[2].replace(/\s+#.*$/, '').trim().replace(/^["']|["']$/g, '');
+      if (!LECTURE_KINDS.includes(value)) {
+        addFm(i + 2, 'error', 'unknown-kind',
+          `'kind: ${value}' is not a value this key accepts – valid: ${LECTURE_KINDS.join(', ')}`);
+      }
+      return;
+    }
+    if (isDocument && DOCUMENT_NO_OP_KEYS.has(m[1])) {
+      addFm(i + 2, 'warn', 'document-no-op',
+        `'${m[1]}:' sets something only a lecture's projection, cockpit or slide numbers read, `
+        + 'and a kind: document builds print.html alone – it changes nothing here. Delete it.');
     }
     const allowed = VIEW_DEFAULTS[m[1]];
     if (!allowed) return;
@@ -3718,6 +3816,21 @@ function lintFile(filePath) {
     }
   });
 
+  // start: the local time the talk is planned to begin, 24-hour HH:MM. The
+  // literal is `TALK_START_SRC` in build.js, mirrored by hand; the build
+  // refuses anything else, so the linter does too.
+  header.split('\n').forEach((raw, i) => {
+    const m = raw.match(/^start:[ \t]*(.*)$/);
+    if (!m) return;
+    const v = m[1].replace(/\s+#.*$/, '').trim().replace(/^["']|["']$/g, '');
+    if (!v) return;
+    const c = v.match(/^(\d{1,2}):(\d{2})$/);
+    if (!c || Number(c[1]) > 23 || Number(c[2]) > 59) {
+      addFm(i + 2, 'error', 'bad-start',
+        `'start: ${v}' is not a time of day this key reads – the local time the talk is planned to begin, 24-hour HH:MM ("14:20")`);
+    }
+  });
+
   // The nested `fonts:` block, and only its `display:` key – DISPLAY_FONTS
   // says why the other three roles are left to the build. Read by
   // indentation like the `style:` block above, flow form included, because
@@ -4001,6 +4114,27 @@ function lintFile(filePath) {
   // Whether `:fa-key:` resolves to a mark in this lecture, read once for
   // the icon-without-set finding below.
   const iconsOn = /^icons:[ \t]*["']?fontawesome-free["']?[ \t]*$/m.test(header);
+  // **What a `.bleed` chunk is judged on: is it a picture slide.** Mirrors
+  // isPictureSlide / bleedObstacle in build.js, which read the half-rendered
+  // body; here the same facts are tallied as the lines go by, per bucket,
+  // because which bucket is the screen is only known when the chunk closes
+  // (the `::: slide` block if there is one, else everything outside
+  // `::: script`, and both under collapse: none).
+  //   figs   - a ::: draw in the chunk's own flow (not in a pane, a card, an
+  //            overlay, a dock or an expansion), with the frame on its opener
+  //   images - a paragraph that is one image and nothing else
+  //   other  - any other line the build leaves in the body: prose, a fence,
+  //            a layout wrapper's opener
+  const newPicture = () => ({
+    figs: { plain: [], slide: [], script: [] },
+    images: { plain: 0, slide: 0, script: 0 },
+    other: { plain: 0, slide: 0, script: 0 },
+    footnote: null,
+  });
+  let picture = newPicture();
+  const pictureBucket = () => layoutStack.some(l => l.kind === 'slide') ? 'slide'
+    : layoutStack.some(l => l.kind === 'script') ? 'script' : 'plain';
+  const collapsedDeck = (header.match(/^collapse:[ \t]*["']?([a-z-]+)/m) || [, 'topic-bold'])[1] !== 'none';
   let inFence = false;
   const fence = fenceTracker();  // the rule from tails.mjs; inFence mirrors fence.inside
   let activeDirective = null;
@@ -4126,6 +4260,43 @@ function lintFile(filePath) {
             `::: backdrop {.clear} with ${what.join(' and ')} standing on the unveiled picture – `
             + 'drop .clear (veil), write .invert, or put the words in a ::: overlay or a ::: dock'
             + (bare ? '' : '; {.bare} on the chunk takes the heading off the slide'));
+      }
+    }
+    // Mirrors build.js (flushChunk, bleedObstacle): `.bleed` makes the slide
+    // frame the figure's canvas, so it is legal only on a picture slide, and
+    // the reasons are named in the build's order.
+    if ((chunk.classes || []).includes('bleed') && chunk.tag !== 'title' && chunk.tag !== 'closing') {
+      // Which buckets are on the screen. Under collapse: none an explicit
+      // block's wrapper stands in the body with everything else, so a chunk
+      // that has one is not a lone drawing whatever is in it.
+      const explicit = !!(chunk.slideSeen || chunk.scriptSeen);
+      const on = !collapsedDeck ? ['plain', 'slide', 'script']
+        : chunk.slideSeen ? ['slide'] : ['plain'];
+      const sum = (o) => on.reduce((n, k) => n + (Array.isArray(o[k]) ? o[k].length : o[k]), 0);
+      const figs = on.flatMap(k => picture.figs[k]);
+      const pictures = figs.length + sum(picture.images);
+      const other = sum(picture.other) + (!collapsedDeck && explicit ? 1 : 0);
+      const bare = (chunk.classes || []).includes('bare');
+      const why = !bare && chunk.heading
+        ? 'its heading is on the slide – write {.bare} to keep the heading in the document and off the frame'
+        : picture.footnote ? `it carries a ::: footnote (line ${picture.footnote}), which stands under the figure`
+        : chunk.dock ? `it carries a ::: dock (${chunk.dock.inherited ? 'inherited from line ' : 'line '}${chunk.dock.line}), which takes a band of the frame`
+        : pictures > 1 ? `it shows ${pictures} figures, and the frame is one drawing's`
+        : other > 0 ? 'there is something on the screen beside the figure – prose, a second block or a layout wrapper; '
+          + 'words on a drawing that fills the frame go in a ::: overlay'
+          + (collapsedDeck ? ', narration in ::: script' : ', and under collapse: none a ::: script block is on the screen too')
+        : pictures === 0 ? 'there is no ::: draw on its screen'
+        : !figs.length ? 'its picture is not a ::: draw in the chunk\'s own flow – an image that fills the frame is ::: backdrop'
+        : null;
+      if (why) {
+        add(chunk.line, 'error', 'bad-bleed',
+            `.bleed on a chunk that is not one drawing and nothing else: ${why}. `
+            + '.bleed makes the slide frame the figure\'s canvas, so it is legal only on a picture slide – '
+            + 'the heading off the slide, no ::: footnote, no ::: dock, and one ::: draw as the whole on-screen body');
+      } else if (figs[0].frame != null) {
+        add(figs[0].ln, 'error', 'bad-bleed',
+            `::: draw … frame ${figs[0].frame} in a .bleed chunk – both name the figure's canvas: .bleed says it is `
+            + 'the slide frame, and frame says it is something else; drop the frame from the opener, or write .full for .bleed');
       }
     }
     // Mirrors build.js: the aside extends into the right margin, which a
@@ -4313,6 +4484,7 @@ function lintFile(filePath) {
     chunkOverlays = []; chunkRevealPins = [];
     exposedWords = 0;
     chunkHasDrawing = false;
+    picture = newPicture();
     noteSegs = []; notePins = []; curNote = null;
     rawSegHasText = []; rawSegPinned = []; rawSegFrom = []; rawSegLine = [];
     rawSegAside = []; rawSegNested = []; chunkDockFroms = []; rawSeg = 0;
@@ -4387,6 +4559,13 @@ function lintFile(filePath) {
       const pd = activeDirective;
       if (pd.fence.step(line)) { pd.words[pd.seps > 0 ? 1 : 0] = true; continue; }
       if (pd.fence.inside) continue;
+      // A multi-line comment is out of the deck (build.js drops it before
+      // splitPulse sees the body): no ---, ::: or note in it counts, and its
+      // words are no half's. Text after its --> is.
+      if (pd.fence.commented) {
+        if (!pd.fence.inComment && line.slice(line.indexOf('-->') + 3).trim()) pd.words[pd.seps > 0 ? 1 : 0] = true;
+        continue;
+      }
       if (/^:::\s*$/.test(line)) {
         // Mirrors splitPulse: exactly one ---, words on both sides of it.
         // A body already refused for what is in it says nothing more.
@@ -4418,10 +4597,35 @@ function lintFile(filePath) {
     if (fence.step(line, ln)) {
       inFence = fence.inside;
       if (chunk) chunkBody.push(line);
+      if (chunk && !activeDirective) picture.other[pictureBucket()] += 1;
       segHasBody();
       continue;
     }
     if (inFence) { if (chunk) chunkBody.push(line); continue; }
+
+    // Mirrors build.js: a multi-line HTML comment is taken out of the deck
+    // whole - no line in it is a heading, a `---`, a directive or a note
+    // (tails.mjs, `commented`), and none of it reaches a view, so none of it
+    // counts toward a word budget, a segment or a picture. It ends a note
+    // block, as any line that is not a `>` line does. Text after the `-->` on
+    // its closing line stays in the body, so it says so here too.
+    if (fence.commented) {
+      inMetaBlock = false;
+      curNote = null;
+      const after = fence.inComment ? '' : line.slice(line.indexOf('-->') + 3).trim();
+      if (after) {
+        segHasBody();
+        if (chunk) {
+          if (!activeDirective) picture.other[pictureBucket()] += 1;
+          if (layoutStack.some(l => l.kind === 'slide')) slideBody.push(after);
+          else if (layoutStack.some(l => l.kind === 'script')) scriptBody.push(after);
+          else chunkBody.push(after);
+        } else if (col && !(activeDirective && (activeDirective.kind === 'dock' || activeDirective.kind === 'overlay'))) {
+          col.hasBody = true;
+        }
+      }
+      continue;
+    }
 
     // An icon-shaped token in a deck that has not asked for icons. The build
     // deliberately does not fail here - `:fa-key:` with no `icons:` key is
@@ -4489,6 +4693,13 @@ function lintFile(filePath) {
     // line is then handled as usual so the closers still balance and one
     // mistake is one report.
     if ((chunk || col) && /^:::\s+\S/.test(line) && !parseDrawOpener(line)) {
+      // For bad-bleed: an opener the build leaves in the body as a wrapper -
+      // everything but the asides it lifts out, the one-line backdrop and
+      // the two explicit blocks, which decide the bucket instead.
+      if (chunk && !activeDirective
+          && !/^:::\s+(?:expand|footnote|margin|pulse|overlay|dock|backdrop|slide|script)\b/.test(line)) {
+        picture.other[pictureBucket()] += 1;
+      }
       const host = stackHas(/^(cards|rows)\b/);
       if (host) {
         add(ln, 'error', 'directive-in-cards',
@@ -4533,6 +4744,13 @@ function lintFile(filePath) {
       }
       diagram = { open: ln, lines: [], autoplay: diagramOpen.autoplay != null };
       chunkHasDrawing = true;
+      // For bad-bleed: the chunk's own figure, which is what build.js holds
+      // back as pendingDraw (dgInFlow). One in a pane or a card row is in the
+      // body all the same, but its wrapper has been counted already; one in
+      // an overlay, a dock or an expansion is not on the body at all.
+      if (chunk && !activeDirective && layoutStack.every(l => l.kind === 'slide' || l.kind === 'script')) {
+        picture.figs[pictureBucket()].push({ ln, frame: diagramOpen.frame });
+      }
       // The compiled <svg> goes into the body, so the segment it stands in
       // is not an empty one - the whole of a figure slide can be one.
       segHasBody();
@@ -4544,7 +4762,11 @@ function lintFile(filePath) {
     // applies, and it has to be the same or the two disagree about where
     // the chunks are. Left out, an `# Heading` in an overlay reported an
     // unclosed directive here while the build silently opened a column.
-    const inCaptured = !!activeDirective;
+    // A card row is captured by the build as well (its body is read whole at
+    // the closer), so a heading written in one is a card's line there and
+    // has to be one here - this file used to close the chunk on it and
+    // report an unclosed row the build never saw.
+    const inCaptured = !!activeDirective || !!stackHas(/^(cards|rows)\b/);
     const h1 = inCaptured ? null : line.match(/^#\s+(.*)$/);
     const h2 = inCaptured ? null : line.match(/^##\s+(.*)$/);
 
@@ -4717,6 +4939,7 @@ function lintFile(filePath) {
         continue;
       }
       if (chunk) rawSegAside[rawSeg] = true;
+      if (chunk && marginOpen && !picture.footnote) picture.footnote = ln;
       activeDirective = { kind: word, line: ln };
       continue;
     }
@@ -5346,6 +5569,16 @@ function lintFile(filePath) {
       else if (inKind('script')) scriptBody.push(line);
       else {
         chunkBody.push(line);
+      }
+      // For bad-bleed, in whichever bucket: mirrors pictureBodyCount in
+      // build.js - a paragraph that is one image is a picture, a comment says
+      // nothing to the room, and any other line is content beside the figure.
+      if (!activeDirective && line.trim() && !/^:::/.test(line.trim())) {
+        const t = line.trim();
+        if (/^!\[[^\]]*\]\([^)]*\)$/.test(t)) picture.images[pictureBucket()] += 1;
+        else if (!/^<!--[\s\S]*-->$/.test(t)) picture.other[pictureBucket()] += 1;
+      }
+      if (!inKind('slide') && !inKind('script')) {
         // Words that stand on the slide itself, outside an overlay or a
         // dock - what a .clear backdrop would leave on the bare picture.
         if (!activeDirective && !/^:::|^<div class="beat-mark"/.test(line.trim()) && line.trim()) exposedWords += line.trim().split(/\s+/).length;
@@ -5391,6 +5624,14 @@ function lintFile(filePath) {
     add(fence.openedAt, 'error', 'unclosed-fence',
         `code fence ${fence.marker} is never closed – everything after it was read as code, `
         + `so every slide below it is missing; close it with a line of at least ${fence.marker}`);
+  }
+  // The same for an HTML comment: nothing inside one is structure, so a
+  // `<!--` with no `-->` after it holds every slide below. The build refuses
+  // it too.
+  if (fence.inComment) {
+    add(fence.commentOpenedAt, 'error', 'unclosed-comment',
+        'HTML comment <!-- is never closed – everything after it is inside the comment, '
+        + 'so every slide below it is missing; close it with a line containing -->');
   }
 
   // Mirrors renderDock in build.js: a #link in a dock is the live marker, so
@@ -5494,6 +5735,43 @@ function lintFile(filePath) {
     }
   }
 
+  // Ids on a `### Heading {#id}` and, in a document, speaker notes. One walk
+  // of its own after the main one, so a chunk or part id is always the first
+  // owner of a name and the heading is the duplicate - the order the build's
+  // assertDistinctIds reads them in. A ::: draw body is a figure's own
+  // grammar (a `#` there is a comment), and a fence or a comment is no
+  // heading.
+  {
+    const hFence = fenceTracker();
+    let inDraw = false;
+    for (let i = 0; i < lines.length; i++) {
+      const line = lines[i];
+      const ln = i + 1;
+      if (hFence.step(line, ln) || hFence.inside || hFence.commented) continue;
+      if (inDraw) { if (/^:::\s*$/.test(line)) inDraw = false; continue; }
+      if (parseDrawOpener(line)) { inDraw = true; continue; }
+      const h = headingIdOf(line);
+      if (h) {
+        if (h.id.startsWith(RESERVED_ID_PREFIX)) {
+          add(ln, 'error', 'reserved-id',
+              `"{#${h.id}}" – ids starting with ${RESERVED_ID_PREFIX} are the build's own; name it without the prefix`);
+        } else if (ids.has(h.id)) {
+          add(ln, 'error', 'duplicate-id',
+              `id '${h.id}' already defined at line ${ids.get(h.id)}`);
+        } else {
+          ids.set(h.id, fmLines + ln);
+        }
+      }
+      // A note in a document is said to nobody: the view that prints it
+      // (print-notes.html) and the cockpit that shows it are not built.
+      if (isDocument && /^>\s*note:/i.test(line)) {
+        add(ln, 'warn', 'note-in-document',
+            '> note: in a kind: document – the notes print in print-notes.html and show in the cockpit, '
+            + 'and a document builds neither, so no reader sees it; write it as text, a ::: marginalia or a comment');
+      }
+    }
+  }
+
   // Oversized assets. A picture past the inline cap makes the build refuse
   // the deck (assertInlinable) whenever it inlines; a clip past its cap is
   // staged into videos/. Warned here so it surfaces before the build does.
@@ -5555,12 +5833,17 @@ function lintFile(filePath) {
       const out = assetEscape(abs, sourceDir);
       if (out === null || outsideSeen.has(out)) continue;
       outsideSeen.add(out);
-      const scope = assetRootNarrowed(realpathLoose(sourceDir))
-        ? `the lecture's folder alone (${assetRoot}), because the folder above it is your home folder or the top of a disk`
-        : `the lecture's folder and the folder one level up (${assetRoot})`;
+      const exposed = assetRootExposed(realpathLoose(sourceDir));
+      const scope = exposed
+        ? `its assets/ and fonts/ folders alone, because the lecture's folder (${assetRoot}) is your home folder or the top of a disk`
+        : assetRootNarrowed(realpathLoose(sourceDir))
+          ? `the lecture's folder alone (${assetRoot}), because the folder above it is your home folder or the top of a disk`
+          : `the lecture's folder and the folder one level up (${assetRoot})`;
       const inDot = pathWithin(assetRoot, out)
         && path.relative(assetRoot, out).split(path.sep).some(c => c.startsWith('.'));
-      emit('error', 'asset-outside-root', !pathWithin(assetRoot, out)
+      const outsideExposed = exposed && pathWithin(assetRoot, out) && !inDot
+        && !EXPOSED_FOLDERS.includes(path.relative(assetRoot, out).split(path.sep)[0]);
+      emit('error', 'asset-outside-root', !pathWithin(assetRoot, out) || outsideExposed
         ? `'${href}' is ${out} – the build reads assets from ${scope}, links resolved, and refuses `
           + 'this deck; copy the file in there'
         : inDot
@@ -5779,6 +6062,19 @@ function collectFiles(inputs) {
   return [...out].sort();
 }
 
+// What lint prints quotes the source - a class token, a heading, a file
+// name - and a terminal obeys an escape sequence in it: a token carrying a
+// clear-screen and a title change could print a clean result over the real
+// errors of a deck someone sent. SECURITY.md names this command as the safe
+// first look, so every line goes out through build.js's guard, copied here
+// as text (the untrusted gate holds the two copies equal): control
+// characters and the bidi overrides become spaces. A finding is one line,
+// so its newlines go too.
+function consoleSafe(text) {
+  return String(text).replace(/[\p{Cc}\u202a-\u202e\u2066-\u2069]/gu,
+    (c) => (c === '\n' || c === '\t' ? c : ' '));
+}
+
 function main() {
   const args = process.argv.slice(2);
   const strict = args.includes('--strict');
@@ -5803,7 +6099,7 @@ function main() {
     for (const x of lintFile(f)) {
       if (allowMissingIds && x.rule === 'missing-id') continue;
       const sev = x.severity === 'error' ? 'error' : 'warn ';
-      console.log(`${x.file}:${x.line}  ${sev}  ${x.rule.padEnd(22)}  ${x.msg}`);
+      console.log(consoleSafe(`${x.file}:${x.line}  ${sev}  ${x.rule.padEnd(22)}  ${x.msg}`.replace(/\n/g, ' ')));
       if (x.severity === 'error') errors++;
       else warnings++;
     }

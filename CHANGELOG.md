@@ -9,6 +9,23 @@ from building the same way is a major version.
 
 ### Changed
 
+- **The fork follows upstream 2.3.0** (upstream `main` at `9d9e4e4`). The fork's
+  changes to the runtime literals moved into `runtime/` with them; the fork's own
+  placeholders (`SIBLING_VIEWS`, `SLIDE_FOOT_*`, `DG_FONT`, `ACCENT_GROUND_*`)
+  sit in the fill tables. Where both sides fixed the same thing, upstream's form
+  stays: the masthead field is measured by `fieldSlack`, not by `data-grow`.
+  `S`/`P` also name the audience view by its head tag (`psi-slides:audience`),
+  since upstream's cockpit opens it. A lifted figure box keeps its edge under
+  upstream's diffed step frames.
+- **A `::: rows` term with a ground of its own is a card in the handout too.**
+  Under `elevation: offset` or a card tone, the term was an unpadded strip in a
+  fixed column, its edge reading as a hairline and the row on a grey panel; on
+  paper it takes the slide's shape: a padded card in a column of its own, the body beside it.
+  A term that opens with an icon wraps beside the icon, not under it, in every view.
+- **A `sequence`'s heads and notes take the ordinary box corner** (fork only;
+  upstream draws them `.round`). They were three times as round as every other
+  box on the slide. A `.round` written by the author is unchanged.
+
 - **The fork was merged onto upstream 2.0.0** (`migrate/2.0.0`), and follows
   upstream read-only from here: new releases are merged in, nothing goes back.
   The package is at 2.0.0, Node >= 22; the fork keeps no version of its own and
@@ -751,6 +768,565 @@ from building the same way is a major version.
   directive. `lint.js` mirrors the kinds and every refusal (`bad-activity`,
   `activity-nested`, `cards-nested`), and `test/gates/activity.mjs` holds the
   two files together. A deck that writes no box emits nothing.
+### Fixed
+
+- **A wide table no longer pushes the reading view sideways on a phone.** A Markdown table wider than the column, such as a letter-by-letter table of fourteen columns at 390 px, made the whole page of `print.html` and `print-notes.html` scroll sideways, prose included. On screen the table now scrolls inside its own box. A table that fits looks as before at any width, and paper and the PDF are unchanged. A `<div style="overflow-x: auto">` around a table is no longer needed.
+- **The labels of a `bars` chart stay legible in the reading view on a phone.** A 26-bar histogram filled the 345 px column with its axis letters and caption at 8 px. Where a bar chart is drawn so small that its smallest free text falls under 11 px, those texts now grow to 11 px; the bars and the chart's shape stay as drawn. Wider windows, the slides, paper and the PDF are unchanged.
+- **Inline code that opens a list item inside bold is no longer indented.** `- **`-z execstack`** …` rendered the code span with the leading-space treatment of a span in running text, so the item's code started a few pixels right of the other items'. The opener check now looks through `<strong>`, `<em>`, `<b>` and `<i>` around the span.
+- **auto-fit sizes a masthead cover with a lede and a masthead closing slide with a body to the screen.** Under `auto-fit: true` and under `shrink` alike, both came out at the smallest zoom, 0.6, while the slide after the cover stood at 1.75. The lede field takes the room between the title and the credits, and the closing body is pinned to the foot of the slide, so the fit read either slide as the full height of the frame at every type size. The fit now measures the lede by its words and leaves the closing body out of the height it fits, as it already did for the cover's credits. On a real lecture at 1920×1080 the cover now comes out at 1.6 and the closing slide at 2.2 under full; under shrink both keep the lecturer's zoom.
+
+## [2.3.0]
+
+### Added
+
+- **`reading-parts: script-only` keeps reading parts out of the live views.** With the key set, a part whose heading reads `# Reading: …` stays in `print.html` and `print-notes.html` and is left out of the projection, the cockpit and the prompter's deck. It is opt-in: without the key, or with `reading-parts: all-views`, every part is in every view as before. `::: script` is still the way to keep prose of one slide off the screen.
+
+### Fixed
+
+- **The cockpit's preview of the next step reaches `::: rows` and `::: cards`.** In a rows block the next row stood in the speaker view at full strength and without its dashed frame, so it looked like what the room already saw; a card showed its frame but at full strength. Both are now hatched at half strength like every other next step.
+- **The cockpit's hatching of the next step no longer shrinks a code slide.** The hatch stood five pixels outside its box, which widened a listing's measured width at every zoom and drove the fit to its smallest step; the cockpit now sets a code slide at the size the projection does.
+- **The cockpit's stage shows on an iPad or iPhone.** On a touchscreen the stage was placed in a column of zero width and stayed blank.
+- **A read-only note in the cockpit sets `**bold**` and `*emphasis*`** instead of showing the asterisks. The markers come back with the field for an edit, and a double-click still puts the caret where it landed.
+
+### Security
+
+- **The desktop builder runs on Electron 44.10.0**, which bundles Node 24.22.1 with the fix for the out-of-bounds write in the Brotli decoder (CVE-2026-111497), plus Chromium 152.0.7977.169. 2.2.0 shipped Electron 44.8.0 with Node 24.22.0, before that fix.
+- **The engine's `engines` field asks for Node 22.23.4 or newer**, the 22.x release with the same Brotli fix. The engine decodes Brotli only in the prompter's requests to OpenRouter, so a build without `--prompter` is not affected; npm warns on an older Node and still installs.
+
+## [2.2.0]
+
+### Added
+
+- **A countdown timer in both live views.** `Shift`-`T` opens a field for the time – `5` is five minutes, `2:30` two and a half, `0:45` forty-five seconds; empty or `0` clears it. A 10 px bar grows along the top edge and the time left stands beside it, in the projection and the cockpit alike, over the slide and out of its layout. At the end the bar turns red and flashes a few times and three beeps sound in the window it was set in; the bell beside the number mutes them. The timer belongs to the window: slides, blank and theme do not touch it, it survives a reload, and it travels between the two windows as a message of its own that passes the freeze gate.
+- **`style: {code-fit}` and `style: {spacing}`.** A `.wide` chunk that is a heading and a short listing stood at the body size with most of the frame empty. `code-fit: N` (1–2, default 1) grows top-level listings in steps of 0.2 up to N while the slide still passes the zoom fit's test; long listings and over-long lines do not grow. `spacing: even` (default `compact`) gives the frame's free height out in three: above the heading, under it, under the body. One chunk says it with `.code-fit-100` … `.code-fit-200` and `.spacing-even` / `.spacing-compact`. Live views only; print reads neither, and a deck that uses neither builds the same bytes as before.
+- **`style: {soft-ink: off}`.** A question's body, the prose beside a figure, subtitles, kickers and a figure's `.muted` labels are set in the soft grey, which washes out on a projector in a lit hall. `soft-ink: off` sets the slide's grey text in full ink; the chrome round the slide keeps its grey.
+- **Local edits remember the source they were begun from.** When `source.md` has moved since, a quiet line over the cockpit's notes says so, with *keep mine* and *use source*. The palette's *Forget all local edits* clears every note override, draft and base from both windows after a confirmation.
+- **A running cockpit shows the next autoplay step.** A short bar at the foot of the slide fills up to the next step, in the window running the clock and in its peer.
+
+### Changed
+
+- **`Shift`-`E` in the cockpit exports the edited speaker notes too, and `--integrate-annotations` writes them back.** Every note override that is not what `source.md` says goes into the same marker block as the annotation drafts, as `> note:` lines under the chunk's `### <id>` (a lone `> note:` when the notes were emptied), with the source text the edit was begun from as an invisible `<!-- note-base: … -->` line (and `<!-- annot-base: … -->` for a draft). The integrator replaces a chunk's one note block in place, keeping its `from N` pin, writes a new one under a heading that had none, replaces several block by block when the edit splits into as many paragraphs, deletes on a lone `> note:`, and finds a divider's notes by its `x-section` id. An annotation draft follows the same rules, so it no longer lands beside the source annotation it was begun from: one block is replaced, an empty draft removes it, several are replaced only with the base known; without a base it replaces a single block. It parks, with the reason, an edit whose source changed since it was begun and one it cannot split across blocks. A snippet of the old shape over a chunk with no `> annot:` integrates as before. *Clear drafts now* clears the exported notes as well. The projection's `Shift`-`E` still exports the drafts alone, and says where the notes are exported from.
+- **Cockpit notes are set apart from the field.** A read-only note is shown in an element of its own beside the field, its paragraphs part by a third of a line, and a mark closes every note under its last line; whether more follows is answered by the mark being in sight. A double-click still swaps the field in, with the caret where the pointer was.
+- **Autoplay runs in a cockpit with no projection.** A break slide can be rehearsed in the cockpit alone; a projection that opens takes the clock over and hands it back when that window closes.
+- **A reload after a rebuild brings the other live window along.** A window that hears its peer greet as another build reloads itself and keeps its slide, beats and freeze. Once per build, never under `--watch`.
+
+### Fixed
+
+- **A cycle figure autoplays on every visit,** not only the first: arriving at it rewinds it to its opening beat and starts the clock. A snapshot from the cockpit on the slide already up no longer stops the clock unless it changes the slide's beat or a setting a key moves.
+- **The export modal's *Clear drafts* warning follows the theme.** On a dark theme light ink stood on a light box.
+- **A cockpit notices a projection that reloads** without waiting for the next press.
+
+## [2.1.0]
+
+### Added
+
+- **`kind: document`: a source that is read and never projected.** A
+  syllabus was the first. The build writes `print.html` alone (and
+  `print.pdf` with `--print-pdf`); a flag that needs a lecture – another
+  view's `--*-only`, `--slides-pdf`, `--print-notes-pdf`, `--check-fit`,
+  `--squint`, `--frames`, `--present`, the prompter – is refused by name
+  before anything is built. The parts are numbered 1, 2, … and their
+  headed chunks 1.1, 1.2, … in the headings, the printed contents (now two
+  levels) and the reader's sidebar, so the source carries no numbers; the
+  slide number and the type word are gone (`style: {labels: on}` brings the
+  word back), the title opens the first page instead of a cover sheet, the
+  contents take no page of their own, and the tab says the title alone.
+  The linter stops holding a document to a slide – no word budget, no
+  orphan part, any number of margin notes, none of the beat and press
+  checks – and warns about a `> note:` (no view of a document prints it)
+  and a key only a lecture reads (`document-no-op`). `kind: slides` is
+  refused by both (`unknown-kind`).
+
+- **Margin notes in the margin, in every printed view** –
+  `style: {print-marginalia: margin}`, the default for documents and
+  lectures' handouts (`print.html`, `print-notes.html`) alike. A
+  `::: marginalia` stands in the right margin beside the block written after
+  it, a `::: footnote` beside the block it was written after – for the usual
+  footnote under the body, level with the last block – on a screen with room
+  for it and on paper, stacking under the note above it, without the NOTE
+  label, and a chunk ends below its notes so none stands beside the next
+  heading. Under 920 px both are the blocks they were, the footnote under
+  its chunk again. A document's page area moves to leave 5 cm for them. A
+  reader's note card steps out of a margin note's way. **This moves every
+  lecture handout that has a footnote or a marginalia**: on screen from
+  920 px its reading column makes room for the margin (a handout with no
+  note keeps its centred measure);
+  `style: {print-marginalia: inline}` is the old handout. The projection and
+  the cockpit are unchanged.
+
+- **The documents on a dark screen, and a serif / sans switch.**
+  `print.html` and `print-notes.html` – documents and lecture scripts alike
+  – follow `prefers-color-scheme` on screen, in the palette of the `dark`
+  theme: the text, the margin notes, tables, the contents sidebar, the
+  reader's highlights and cards, code in Shiki's dark colours, `::: draw`
+  figures drawn in the dark tokens, and every other picture on a panel of
+  the light paper so a drawing made for a white page stays legible (a
+  photograph is never inverted). The sidebar's foot carries two switches,
+  *Page* (Auto / Light / Dark) and *Text* (Serif / Sans, the bundled faces),
+  remembered in the browser under `psi-reader:scheme` and `psi-reader:face`
+  and read before the first paint; without storage they work for the open
+  page. Paper and the PDF stay the author's light page in the authored face.
+  Under `reader: off` the page follows the system and has no switches.
+
+- **A document's masthead shows `info:`** – the version line and the
+  institution – quietly under the presenter, with the title chunk's own words
+  under it. A lecture's cover is unchanged: there the title chunk's body still
+  stands in for `info`.
+
+- **`### Heading {#id}`** gives a subsection inside a chunk an anchor for
+  `[text](#id)` in the documents; the brace leaves the words in every view.
+  The id shares the chunk ids' namespace – a duplicate or a `psiINT-` one is
+  refused by the build and the linter.
+
+- **`--present` starts a talk in one flag.** It means `--watch --serve
+  --open`, plus `--prompter` when the lecture has a `prompter:` block or the
+  line names `--prompter`, `--prompter-dry-run` or `--prompter-model`; a key
+  on the machine alone starts no prompter. `--port` still names the port.
+  Beside a `--*-only` flag, `--check-fit`, `--squint`, `--frames` or a PDF
+  flag it is refused, because each of those builds one view or exits. The
+  addresses come after the first build – cockpit, projection, document, the
+  document with notes – with one line saying the prompter needs Chrome and
+  that `Shift`-`S` in the cockpit switches it on. This is what the content
+  repository's `rehearse.sh` did, and most of what its `Start.command` did.
+
+- **`--open` opens the cockpit** once it is built and served: in Google
+  Chrome under `--prompter` (its speech recognition is the prompter's ear),
+  in the default browser otherwise; with `--watch` alone, as a file. A
+  browser that does not start costs one line saying what to open by hand,
+  never the run.
+
+- **The prompter's key can live in a file of its own**:
+  `~/.config/psi-slides/openrouter.key` (under `$XDG_CONFIG_HOME` when that is
+  set), holding the key alone or an `OPENROUTER_API_KEY=…` line. It is read
+  only when the environment has no `OPENROUTER_API_KEY`, refused – as ssh
+  refuses a private key – when another account owns it or may read it, and
+  nothing else in it is read: not `OPENROUTER_BASE_URL`, and no `.env`
+  anywhere, least of all one beside a lecture someone sent. The start says
+  where the key came from.
+
+- **The cockpit's clock can be moved without being restarted, and set to
+  the planned start.** A talk planned for 14:20 that begins at 14:25 is five
+  minutes behind every `@mm:ss` mark on its cue cards from the first word,
+  and the clock said 0:00. Three small buttons now stand beside the digits,
+  over the stage and in the cue cards' header alike: `−1` and `+1` (`<` and
+  `>`) move the reading a minute, never below 0:00; `since 14:20` (`Z`) is
+  there when the deck says `start: "14:20"` – a new top-level frontmatter
+  key, local time, 24-hour `HH:MM`, refused by the build and by the linter
+  (`bad-start`) when it is anything else – and sets the clock to the time
+  since then. Before the planned start the clock holds at 0:00 and starts by
+  itself; nothing ever sets it without a press, so a rehearsal at another
+  hour opens at 0:00 as before. The drift beside the clock follows at once.
+  A click on the clock still restarts it. All three are commands in
+  `commands.mjs` (`clock-back`, `clock-forward`, `clock-plan`), so the `?`
+  panel lists and runs them. Without `start:` nothing changes but the two
+  minute buttons, and `Z` names the key that is missing.
+
+  What a gesture set – a restart included – now survives a reload of the
+  cockpit window (`sessionStorage`, this deck, twelve hours); a cockpit
+  opened afresh still starts at 0:00. Under `--prompter` the cockpit tells
+  the sidecar that the clock was set (`clockDelta` on a `souffleuse-move`):
+  everything stamped on it moves by the same seconds in both places, nothing
+  is forgotten and no call is bought, and the log says so on a line of a new
+  type, `clock-set` – not `clock`, which a debrief reads as the talk
+  beginning. `--prompter-replay` rebases its policy on both, which it did
+  not do for a restart either.
+
+- `pitchblack: on | off`, a twelfth viewer default: every dark theme on a
+  true black ground. A projector cannot show black, so the paper of `dark`,
+  `terminal-amber` and `terminal-green` (oklch 0.17, 0.12, 0.11) is a lit
+  grey rectangle on the wall; under the switch `--paper` is `#000` for all
+  three, and for any later dark theme, because the rule keys off `data-mode`
+  and names none. It is not a theme: ink, accent, `--paper-warm`, `--rule`
+  and the syntax colours stay each theme's own, a light theme shows nothing
+  of it, and the switch stays set for the next press of `A`. Default `off`;
+  the frontmatter pins it, otherwise the reader's stored choice holds and is
+  applied before the first paint; an unknown value is refused by the build
+  and by the linter (`unknown-view-default`). A deck that does not write the
+  key carries no attribute in its markup. The fills that were a few per cent
+  over the paper are kept visible: a figure's tones, bar fills, container
+  stroke and muted words are mixed over a new `--dg-ground`, which is the
+  theme's own paper under the switch and `--paper` everywhere else, so they
+  are the colours they were; a panel card, a row's term cell, a
+  `section: card` heading and a dock's tint go from 5% of the ink to 20%
+  (26% / 20% of the accent under `neutrals: tinted`), the ground behind
+  inline code under `code: tint` from 7% to 24%; a `section: tinted` divider
+  and the `cover: panel` field keep the theme's own paper as their second
+  colour, and `cover-ground: ink` is black. The two documents are untouched.
+  For that, a dark theme now names its paper as `--paper-own` and `--paper`
+  reads it, and `neutrals` tints the dark theme through `--paper-own`.
+
+  **It is switched by a command that has no key, and commands can now exist
+  without one.** In `commands.mjs`, `keys: []` is a command the key map never
+  reaches: it has a label and a run function like any other, the `?` panel
+  lists it among the rows it runs with *no key* in the key column (never a
+  `kbd`), and the palette finds it by its words – `Ctrl/Cmd`-`K`, `pitch`,
+  `Enter`, in either window; the cockpit and the projection follow each
+  other, as they do for the theme. `isCommand`, `hasKey` and `NO_KEY` are
+  the three new names; the start menu refuses such a command at load, and
+  the `commands` gate holds a reviewed list of them (`NO_KEY_COMMANDS`) so
+  that “no key” is a decision and never what an entry falls back to.
+  One thing moves for an existing deck: one that pins `theme:` used to carry
+  no boot script at the head of its body and now carries the two lines that
+  read the stored `pitchblack` choice.
+
+- The six skills in `.claude/skills/`, in the open Agent Skills format, are
+  downloads on the project site – one ZIP per skill and one with all six –
+  built from `main` by `docs/site/build-site.js`, with a note on what a
+  repository path means and the address of each file a skill names, and
+  `figure-design.md` bundled into the figures skill. *Writing with an AI
+  assistant* on the getting-started page says what each one is for, which
+  tools read the format, and how to install the skills in Claude Code and on
+  claude.ai as two examples; the front page points there. Four of the six descriptions were plain
+  YAML values with `: ` in them, which a strict parser refuses, and one was
+  over the 1,024-character limit; all six are quoted and within it now, held
+  by a new `skills` gate.
+
+- `.bleed`, a fifth chunk width: the slide frame as one drawing's canvas.
+  `## figure: … {.bare .bleed #id}` takes the chunk's padding away and lays
+  its `::: draw` out on the whole frame – 50.6 × 28.5 base labels, 1600 ×
+  900 px – where a `.full` picture slide has 44.6 × 22 and 1408 × 711 px. It
+  is legal only on a picture slide (heading off the slide, no footnote, no
+  dock, one `::: draw` as the whole on-screen body); anything else is refused
+  as `bad-bleed` by the build and the linter, and so is a `frame` on that
+  figure's opener. The deck's `draw-defaults: frame` does not reach such a
+  chunk. A backdrop behind the drawing, an overlay on it, steps and
+  `autoplay` go with it. What it buys is room: a figure that fitted its
+  `.full` canvas renders at the same size, centred in the frame, and a larger
+  `.figure-type-NNN` is how the room becomes type; only a figure that was
+  past its canvas grows directly, to the frame instead of the column. No
+  existing slide changes – none carries the word. Not in it: a deck-wide
+  switch, a divider or a cover that bleeds, a gutter option.
+
+- `figure-type` goes up to 2.0, and with it four more per-chunk steps:
+  `.figure-type-170`, `-180`, `-190` and `-200`. The top was 1.6 while a
+  figure had at most a `.full` column and 62 % of the slide height; on a
+  picture slide or a `.bleed` chunk a drawing of a few words has room for
+  labels at twice the body type. Nothing changes for a deck that does not
+  write them.
+
+- **`--prompter-debrief [LOG]` reads a talk back.** No watcher, no browser,
+  no network: when the cockpit clock started and the first words after it,
+  whether the run stopped cleanly, a time table against the `@mm:ss` marks
+  in the speaker notes (the mark, the arrival, the drift, the budget to the
+  next mark and the time actually spent), what the prompter whispered and
+  how each hint went away, the cards it laid, what its rules held back, the
+  calls and their cost – and then the replay `--prompter-replay` prints
+  (`--no-replay` leaves it out). `--transcript` prints only the spoken words,
+  per slide with the talk clock, from the clock's start on. Without LOG it
+  reads the newest log beside `source.md` that is not a dry run. The marks
+  are read by the cue-card grammar the cockpit's drift uses, so `@1:02:30`
+  is an hour in and a time in the middle of a note's prose is no mark. This
+  is what the content repository's `debrief.sh` did; that script read
+  `@1:02:30` as 62 seconds and counted a walk through the deck before the
+  clock started as arriving on its slides.
+
+### Changed
+
+- **A stepped figure's beats and a figure's pictures travel lighter.** Each
+  beat of a stepped figure was written out whole, repeating every position
+  and visibility of the figure; now every beat after the first carries only
+  what changed, and the page makes them whole again on load – the same
+  frames, key for key. And the editor's copy of a figure's raster pictures no
+  longer repeats the picture: it reads it back off the drawing. On a 77-slide
+  course deck with 37 figures that is 400 KB off each live view (frames 270 →
+  83 KB, the editor's picture table 266 → 54 KB); 210 KB on
+  `lectures/network-security`.
+
+- **A deck full of photographs builds as fast as one without, from the
+  second build on.** A PNG or JPEG inlined into a view is encoded to WebP once
+  per machine rather than once per run: the encodes are kept in the user cache
+  folder (`~/Library/Caches/psi-slides/webp`, `~/.cache/psi-slides/webp`),
+  named by a hash of the picture, the encoder, its version and its settings,
+  never in the lecture's folder; `PSI_CACHE_DIR` moves it and
+  `PSI_CACHE_DIR=off` turns it off. The first build runs the encodes side by
+  side instead of one after another. Measured on two lectures of 14 and 16
+  photographs: 1.88 → 0.58 s on the first build, 0.29 s after; the output is
+  the same bytes in every case, and the encoder's settings are unchanged.
+
+- **A live view is about 0.9 MB lighter: the comments stay in the source.**
+  The runtime, the diagram compiler, the editor and the stylesheets carried
+  their documentation into every view – a third of a small deck's
+  `audience.html` (2.68 → 1.77 MB on `lectures/tutorial`, 2.15 → 1.24 MB on a
+  `--new` scaffold, 4.10 → 3.19 MB on a 77-slide course deck with 37
+  figures); the documents lose about 80 KB each. A tokenizer
+  (`strip-comments.mjs`, no dependencies) takes them out on the way into the
+  output and nothing else – every script still reads token for token as
+  before, every stylesheet rule as before. Third-party text (the QR encoder,
+  the Pulse client, KaTeX) ships as it came. `PSI_KEEP_COMMENTS=1` keeps
+  them, for reading a built page in the debugger.
+
+- **A slide change that moves the zoom no longer restyles the whole deck.**
+  Under auto-fit nearly every slide change moves the zoom, and writing it on
+  `<html>` restyled and relaid every slide inside the press: 45 ms on
+  `lectures/diagrams` against 10 for a change that kept the zoom, 97 ms with
+  the CPU throttled 4x, and 67 / 182 ms in the cockpit of a 77-slide course.
+  The zoom now goes at once onto the slides that can be on screen – the new
+  one, the one being left and the two beside it – and onto the rest of the
+  deck half a second later, when the stage is still and the browser idle:
+  15 / 19 ms on `lectures/diagrams`, 15 / 16 ms in that cockpit. What a frame
+  at rest shows is unchanged. During the half second, a slide the camera
+  passes over on a long jump and the cockpit's thumbnails keep the zoom they
+  had, and a slide above the one being left no longer changes height as the
+  glide starts.
+
+- **The prompter's log names carry seconds, and a dry run says so.**
+  `prompter-YYYYMMDD-HHMMSS.jsonl`, and `prompter-YYYYMMDD-HHMMSS-dry.jsonl`
+  for a dry run, where two runs started in one minute used to share one
+  file and a dry run was told from a talk only by opening it. The `session`
+  line carries `dryRun`, and a run stopped with Ctrl-C or SIGTERM ends its
+  log with an `end` line, so a log without one is a run that did not stop
+  cleanly. Logs with the old names are read as before; the `.gitignore`
+  patterns (`prompter-*.jsonl`) cover the new ones. `--prompter-replay` now
+  also finds a log named relative to `source.md`.
+
+- **A lecture is served on a port of its own.** Without `--port`, `--serve`
+  takes a port derived from where the lecture's `source.md` is (41000–44999),
+  and the watch socket one at the same offset (45000–48999), where both were
+  a free port per run. A restart is therefore the same address, and the
+  browser keeps what it stores per address: the slide, the theme and live
+  annotations not yet exported, all of which a restart used to lose. A port
+  that is taken – the same lecture in another terminal, or another program –
+  moves to the next free of the next ten, and the start says so. A tab left
+  open across a restart reloads itself onto the new build, once; it used to
+  retry a closed port every half second for as long as it stayed open, and
+  now retries every half second to five.
+
+- **No key under `--prompter` is a dry run, not a prompter that is off.**
+  The start says so in one line and names the file the key goes in. A key
+  that is not printable ASCII, or a key file that is refused, is the same
+  dry run with its reason. `--prompter-dry-run` stays the way to ask for one.
+  A key the endpoint refuses, or five failures in a row, still switch it off.
+
+- Under `--watch --serve` the addresses are printed after the first build,
+  cockpit first. On a fresh folder none used to be printed at all, and a
+  second run listed the files of the first. The prompter's start is shorter,
+  and Ctrl-C names this run's log and prompt file in one line.
+
+- **`build.js` refuses a flag it does not know, and names the nearest one.**
+  `--wacth`, `--serv`, `--check-fitt` and `--check-fit=true` used to build
+  an ordinary deck and exit 0, doing none of what they were typed for; each
+  now exits 1 with one sentence (`--wacth is not a flag of build.js. Did you
+  mean --watch?`). The flags are one table, and `--help` is generated from
+  it. Refused the same way, because each changed nothing where it stood: a
+  value in the other form (`--port=8080`, `--pdf-zoom 1.2`), a flag where a
+  value belongs (`--prompter-model --watch`), `--port` without `--serve`,
+  `--viewport` without `--check-fit`, `--squint` or `--frames`,
+  `--squint-out` without `--squint`, `--dry-run`, `--all` or `--max-width`
+  without `--optimize-images`, `--into` without `--new`, `--check-fit`,
+  `--squint` or `--frames` with `--watch` (the watcher ran and the check
+  never did), any flag beside `--new`, `--optimize-images`,
+  `--prompter-replay` or `--integrate-annotations`, and a second source
+  file. A script that passed a flag this release does not know now stops
+  where it used to carry on.
+
+- **`D` pauses a live demo instead of ending it.** On a running demo `D`
+  takes the picture off the projection and leaves the capture running, so
+  the room is back on the slides; `D` again shows the same window, with no
+  picker, as long as it is still open. The badge says `DEMO PAUSED` while it
+  waits. `Shift`-`D` opens the picker for another window in place of the one
+  shared (over loopback the new window goes into the running connection,
+  with no new handshake), and a cancelled picker keeps the old one. A demo
+  ends when the shared window closes, with the browser's “stop sharing”, or
+  with “End the live demo” in the `?` palette, a command with no key – a `D`
+  after that opens the picker again. The `DEMO` badge in the cockpit carries
+  both as buttons, `other window` and `end`, for a hand that does not
+  remember `Shift`-`D` mid-talk.
+
+- A figure that is alone on its slide may stand taller. A chunk whose heading
+  is off the slide (`.bare`, or none) and whose on-screen body is one
+  `::: draw` gets a canvas of 22 label-heights instead of 16, and its figure
+  may take 79 % of the slide height instead of 62 %. Every other figure slide
+  is as it was, and a figure that fitted the old canvas renders unchanged; the
+  width, and with it the size of a label, is the chunk's column as before. A
+  stacked divider's figure is no longer width-capped at 62 % while its canvas
+  says 72 %.
+
+- Tests only: the browser suite runs six specs at a time by default
+  (`node test/run.mjs --jobs N`; `--jobs 1` is the old serial run), each in a
+  process and a Chromium of its own, with the eight specs that depend on
+  timing or start a listening process run alone afterwards
+  (`export const serial = true`). The harness waits for the page to hold
+  still instead of sleeping a fixed time after a key, a load or an editor
+  gesture, never longer than the sleep it replaced. On a twelve-core machine
+  the suite went from 843 s to 238 s.
+
+- CI only: the workflows use the current major of each GitHub action
+  (checkout and setup-node v7, upload-artifact v7, download-artifact v8,
+  upload-pages-artifact and deploy-pages v5), which run on Node.js 24, and
+  run on pinned images (`ubuntu-24.04`, `macos-26`, `windows-2025-vs2026`)
+  instead of `-latest`.
+
+- **An incomplete installation is named in one sentence.** `build.js` reads
+  22 files beside itself; a copy of the engine that lacks one (a partial
+  checkout, a staging list that missed a new file) used to end in an
+  `ENOENT` stack out of whichever renderer read it first. Every build, a
+  partial one and each rebuild under `--watch` included, now checks them
+  first and stops with "The psi-slides installation in … is incomplete:
+  runtime/print.js is missing or unreadable – reinstall psi-slides, or
+  restore the file from the release it came from", without a stack and
+  before any view is written. The new `engine-files` gate holds the list of
+  files equal to the ones `build.js` reads.
+- The two last em-dashes a user reads, in the cockpit's "Clipboard blocked"
+  and "No live annotations to export" messages, are en-dashes.
+
+### Fixed
+
+- **`###` and `####` inside a chunk, a definition list, and the last page,
+  on paper.** A `###` in a chunk body printed at the browser's 1.17em, larger
+  than the chunk heading over it; it is now the body size in bold, and
+  `####` an italic paragraph heading. `<dl>` / `<dt>` / `<dd>` print with the
+  term bold and its description indented. And the part of the last sheet
+  under the last line printed in the screen's paper tone (#fafaf7) where
+  every other sheet was white.
+
+- **`-h`, `--help`, a folder and a port.** `-h` was taken for a file name
+  (`Input not found: …/-h`); it now prints the help, and `--help` prints it
+  to stdout with exit 0 rather than to stderr with exit 1 (a bare
+  `node build.js` still prints it to stderr and exits 1). A folder in place
+  of `source.md` died on `EISDIR`; one with a `source.md` in it is now built
+  from that file, with one line saying so, and one without says what it
+  holds. `--port 99999` died in a `RangeError` stack and `--port abc` served
+  on a free port without a word; both are now one sentence. A port that is
+  taken was an `EADDRINUSE` stack – under `--watch --serve` after the watcher
+  had already built – and is now refused in one sentence before anything is
+  built. `--viewport` is checked before the build it would measure, not after.
+
+- **A click into the cockpit's notes no longer takes the presenter remote.**
+  The key map stands back for a text field, so after one click into the notes
+  `PageDown` and `PageUp` did nothing, and `B` and `.` were typed into the note
+  and stored in the browser as an override of the source. The field is now
+  read-only until an edit is asked for – `Shift`-`N`, the `+ note` button, or
+  a double-click – and a single click does not focus it. During an edit,
+  `PageDown` and `PageUp` end it and turn the page; `Esc` ends it and does
+  nothing else. The `?` panel lists the double-click.
+- **A note longer than the cockpit's field says so, and scrolls without a
+  click.** The field was cut at three lines with no sign of more, and only
+  focus made it scrollable. It now scrolls with the wheel, unfocused, and its
+  last line fades while more is below. The automatic height is still one to
+  three lines – measured now without the field's padding, so a note of one or
+  two lines no longer stands about 28 px taller than its text – and the bar
+  above the notes sets a fixed one.
+- **A slide change in the cockpit forces fewer layouts.** Where the browser
+  has `field-sizing: content`, the stylesheet sizes the notes field; elsewhere
+  the measurement runs once per frame instead of inside the press. The
+  preview strip's smooth scroll to the current slot starts a frame later as
+  well. On a 39-chunk deck with a note on every slide, the forced layouts
+  inside a press went from 2.0 to 1.3.
+- **A save under `--watch` keeps the slide and the beat.** The live views
+  remembered their place as an index and not their reveals at all, so adding
+  a chunk above the one on screen reloaded the page onto its neighbour, and
+  every save put the slide back to its first beat – a stepped figure took
+  three presses per edit. Each window now comes back to the same chunk, by
+  id, on the same beat; a deleted chunk lands on the slide at its old
+  position. Projection and cockpit agree after the reload, and a frozen
+  cockpit stays frozen, so a save while looking ahead no longer moves the
+  room. A deck reopened after a rebuild finds its slide by id as well.
+- **A failed rebuild shows in the browser.** The page used to keep the last
+  good build in silence while only the terminal said why. A banner now says
+  “The rebuild failed” with the first line of the error and that the page
+  still shows the last good build – in the cockpit, in the two documents, and
+  in the projection only while no cockpit is attached. The next good build
+  takes it away. A page opened while the source is broken says so too. The
+  documents hear only that the build failed, not the reason, which can quote
+  `source.md`; a projection or cockpit without the diagram editor carries a
+  second secret of its own for the reason, one that lets it do nothing else.
+- **A cockpit with no projection says so, and opens one.** `speaker.html`
+  opened on its own showed a green “● live”, `S` did nothing there, and `B`
+  answered “projection blanked” with no projection to blank. The footer's
+  light now reads “○ no projection” until a projection answers, and again
+  when it is closed or goes to another page; a click on it, or `S`, opens
+  `audience.html` in a window of its own, which then follows the cockpit.
+  The same `S` is the way back from a projection closed by mistake: the new
+  window attaches to the running cockpit, whose clock, freeze and cue cards
+  stay as they were. Before, the way back was to open the projection by hand
+  and press `S` there, which opened a second cockpit with its clock at 0:00
+  while the first drove nothing; such a projection now says that a cockpit is
+  open and where to press, and a second `S` opens another one anyway (in
+  Chrome and Safari; Firefox keeps the storage this reads apart per file).
+  Without a projection, `B` blanks nothing and says so, and `W`, `D` and a
+  shown address say so too. A projection reloaded under a live cockpit is
+  given the cockpit's slide within about a second instead of at the next
+  press.
+- **A slide commented out with `<!-- … -->` no longer takes every later slide
+  with it.** A heading inside a multi-line HTML comment opened a chunk, the
+  `-->` landed in the next slide's paragraph as `--&gt;`, and the browser's
+  comment never closed: every slide after it, the chrome and the runtime were
+  gone from all four views, with exit 0 and a clean lint. A multi-line
+  comment is now taken out of the deck whole, in the build and the linter
+  alike – no heading, `---`, directive or note inside it is structure, and
+  none of its text is shipped in the page source. It leaves a blank line
+  where it stood; text after the `-->` on its closing line stays. A comment
+  never closed is refused (`unclosed-comment`), the way an open code fence
+  is. A comment on one line is untouched.
+- **A `> note:` inside `::: cards` / `::: rows` is a speaker note.** The
+  row's body was captured before the note reader saw the line, so the note
+  was a blockquote on the projection and in print, and missing from the
+  cockpit. It is peeled off the row as one in an overlay or a pane is, and
+  filed on the segment the row stands in; a `> annot:` likewise. The linter
+  now reads a heading inside a card row as the row's text, as the build
+  always did, rather than reporting an unclosed row the build never saw.
+- A card row's automatic size no longer counts a nested bullet's wrapped
+  second line as words of the card's head: `- **Playwright**` over a detail
+  bullet broken across two source lines came out a size smaller than the
+  same bullet on one line. Every line of a nested item is the detail now,
+  numbered sub-items included.
+- The cockpit's `P` and its palette row are covered by the check the
+  projection makes before opening `print.html`: with the file gone they show
+  the notice in the cockpit and open nothing. The cockpit always ran the
+  projection's command; what it lacked was the build's list of missing
+  views, which a `speaker.html` built without `print.html` beside it now
+  carries too, for a page that cannot ask.
+- A slide whose picture loads after the camera has framed it is framed
+  again. An image far down the column has no height until the browser
+  fetches it, so a slide reached by a long jump was centred without its
+  picture and then stood off the bottom of a frame it fits – 170 px on a
+  791 px slide at 1600x900, which `--check-fit` reported against a chunk
+  that had nothing wrong with it. Under auto-fit the type is solved again
+  as well.
+
+### Security
+
+- **A PDF export in the desktop builder no longer lets a deck's script read
+  the disk.** In Electron a page opened from disk may `fetch()` any other
+  file, a key in a dot-folder one `../` loop away included, and a deck's own
+  `<script>` could write what it read into the PDF. The export window's
+  session now answers `file:` itself and lets through only what the build may
+  read for that lecture; the rest is answered with nothing and named in the
+  export's report. `npm run confine` in `desktop/` checks it in a real
+  Electron.
+- **The command line's PDF exports and `--frames`, `--check-fit` and
+  `--squint` load only the lecture's own files.** Chromium will not let a page
+  opened from disk read another file, but it shows one: an
+  `<iframe src="../../secret.txt">`, or the folder above drawn as a listing
+  with the user's name in its path, landed in the PDF's text and in the
+  frame's picture. A `file:` request outside what `--serve` would answer for
+  the lecture is now refused and named. The rule is one file,
+  `local-files.mjs`, which the build, `--serve`, both PDF drivers and the
+  probes share.
+- **A `source.md` directly in the home folder, or at the top of a disk, reads
+  from its `assets/` and `fonts/` only**, and the build says so once. Before,
+  its asset root was the folder above – every account's home – and a picture
+  in a neighbouring account was inlined. `lint.js` mirrors the rule, and
+  `--serve` answers such a lecture's four views, `assets/`, `fonts/` and
+  `videos/` and nothing else of it.
+- **`lint.js` prints what it quotes from the source through the build's
+  terminal guard.** A class token carrying a clear-screen and a title change
+  reached the terminal raw and could print a clean result over the real
+  errors of a deck someone sent – and the linter is the first look
+  `SECURITY.md` recommends.
+- **`--serve` sends `Content-Security-Policy: frame-ancestors 'self'`,
+  `X-Content-Type-Options: nosniff` and `Cross-Origin-Resource-Policy:
+  same-origin`** with every answer, so no other site can frame the cockpit or
+  load a picture from it to learn that it exists. No `Referrer-Policy`: an
+  embed sets its own, because YouTube refuses to play without a Referer.
+- **`ws` 8.22.0 and `js-yaml` 3.15.2 in the lockfile**, both within their
+  existing ranges: `ws` 8.20.0 carried a memory exhaustion from tiny fragments
+  and an uninitialised memory disclosure (GHSA-96hv-2xvq-fx4p,
+  GHSA-58qx-3vcg-4xpx), and the watch socket accepts origin `null` before the
+  nonce; `js-yaml` 3.14.2 carried quadratic-CPU advisories a frontmatter
+  block could reach. `katex` stays at 0.18.0 for now: its advisory needs
+  prototype pollution that already exists, and a KaTeX update moves the
+  tracked views.
 
 ## [2.0.0]
 
@@ -5346,6 +5922,9 @@ Read [When *not* to use this](README.md#when-not-to-use-this) and
 [the comparison](docs/comparison.md) before committing a semester to it.
 There is no test suite, one author, and the format is still moving.
 
-[Unreleased]: https://github.com/UBA-PSI/psi-slides/compare/v2.0.0...HEAD
+[Unreleased]: https://github.com/UBA-PSI/psi-slides/compare/v2.3.0...HEAD
+[2.3.0]: https://github.com/UBA-PSI/psi-slides/compare/v2.2.0...v2.3.0
+[2.2.0]: https://github.com/UBA-PSI/psi-slides/compare/v2.1.0...v2.2.0
+[2.1.0]: https://github.com/UBA-PSI/psi-slides/compare/v2.0.0...v2.1.0
 [2.0.0]: https://github.com/UBA-PSI/psi-slides/releases/tag/v2.0.0
 [1.0.0]: https://github.com/UBA-PSI/psi-slides/releases/tag/v1.0.0

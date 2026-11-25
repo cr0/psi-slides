@@ -33,7 +33,7 @@
  */
 import fs from 'node:fs';
 import path from 'node:path';
-import { ROOT } from './harness.mjs';
+import { ROOT, engineText } from './harness.mjs';
 import { DG_THEMES } from '../../diagram-core.mjs';
 import { dgBarContrast } from '../../diagram-core.mjs';
 import { contrast, hexToOklch, inkFor, lightnessFor, luminance, WCAG_TEXT } from '../../colour.mjs';
@@ -43,7 +43,7 @@ export const name = 'identity: the accent arithmetic, against the numbers alread
 const readText = (f) => fs.readFileSync(path.join(ROOT, f), 'utf8');
 
 export async function run({ report }) {
-  const build = readText('build.js');
+  const build = engineText();
   const lint = readText('lint.js');
 
   // 1 ── the four hand-measured ratios in build.js's own comment.

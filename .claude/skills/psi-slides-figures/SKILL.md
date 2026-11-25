@@ -1,6 +1,6 @@
 ---
 name: psi-slides-figures
-description: The `::: draw` figure language and the graphical diagram editor in psi-slides – the full statement and class vocabulary (box, dot, text, image, edge, container, brace, bars, grid, plot, table, lanes, sequence, step, style, default), the slot tables, the generated names, the three design decisions behind the compiler, and the editor's span-rewriting contract. Use when authoring or debugging a `::: draw` block, when changing `diagram-core.mjs`, the diagram half of `lint.js`, `editor.mjs` or `editor.css`, or when a figure compiles but draws the wrong thing. `figure-design.md` is the craft; this is the machinery.
+description: 'The `::: draw` figure language and the graphical diagram editor in psi-slides – the full statement and class vocabulary (box, dot, text, image, edge, container, brace, bars, grid, plot, table, lanes, sequence, step, style, default), the slot tables, the generated names, the three design decisions behind the compiler, and the editor''s span-rewriting contract. Use when authoring or debugging a `::: draw` block, when changing `diagram-core.mjs`, the diagram half of `lint.js`, `editor.mjs` or `editor.css`, or when a figure compiles but draws the wrong thing. `figure-design.md` is the craft; this is the machinery.'
 ---
 
 # The psi-slides figure language and its editor
@@ -30,7 +30,7 @@ figure costs an hour. The order that works:
 
 ## What the compiler is (`::: draw`)
 
-A boxes-and-arrows compiler. The source is a line-oriented DSL inside the lecture markdown, the output is one inline `<svg>` plus, when the author wrote steps, a payload of precomputed per-step geometries the live runtime tweens between. `renderDiagram()` is the entry point; its section of `build.js` is navigable by its own sub-banners between `// ── diagrams (::: draw) ──` and `// ── parsing ──`.
+A boxes-and-arrows compiler. The source is a line-oriented DSL inside the lecture markdown, the output is one inline `<svg>` plus, when the author wrote steps, a payload of precomputed per-step geometries the live runtime tweens between – the first beat whole and every later one as what changed since the one before (`dgDiffFrames`; `dgFullFrames`, spliced into the runtime as text, makes them whole again in place, and every reader calls it, so the decoded frames are exactly the frames the compiler made, key order included). `renderDiagram()` is the entry point; its section of `build.js` is navigable by its own sub-banners between `// ── diagrams (::: draw) ──` and `// ── parsing ──`.
 
 **Development state, not in any tagged release.** The repository and project site may carry `::: draw` as a preview independently of a versioned release; `package.json` still reports 1.0.0, and the latest tag does not include the feature. The changelog entry stays under `## [Unreleased]` – `CONTRIBUTING.md` § Building and releasing bumps the version at release time, not when a preview reaches `main`, so there is nothing to bump here.
 
@@ -63,6 +63,7 @@ and every figure slide therefore settled at its own zoom.
 | `.standard` | 26.7 × 16 | 842 × 505 px |
 | `.wide` | 36.5 × 16 | 1152 × 505 px |
 | `.full` | 44.6 × 16 | 1408 × 505 px |
+| `.bleed` | 50.6 × 28.5 | 1600 × 900 px |
 
 The width is **the chunk's column measured in base labels**, which is exactly
 the width at which a base label lands at the size of the words beside it. So
@@ -74,6 +75,65 @@ slide stands at 888 px in a 900 px frame. That is the fullest a figure chunk
 can be, and it fits; eighteen label-heights did not. The ceiling is 17.7, and
 it is arithmetic rather than taste – past 62 % of the slide the height cap
 takes over and the figure comes out narrower than its own column.
+
+**A picture slide gets a taller canvas: twenty-two label-heights, and 79 % of
+the slide instead of 62 %.** The sixteen is what is left beside a heading
+pair, prose and a footnote; a chunk with none of that stood with a third of
+the frame empty above and below its figure. A chunk is a picture slide when
+its heading is off the slide (`.bare`, or none written), it is not a `title:`
+or `closing:`, it carries no dock and no footnote, and its on-screen
+body is one `::: draw` and nothing else. That is close to the shape that
+opens `.middle` by default, with one difference: here the on-screen half is
+what is judged, so `::: script` narration beside the drawing does not count
+while the deck opens collapsed, and a `::: slide` block is read in place of
+the body. A second `::: draw` anywhere in the chunk keeps both at the
+ordinary tier. The numbers are measured like the
+sixteen: at 1600x900 auto-fit leaves such a slide's figure 718 px before it
+steps the type down, twenty-two label-heights is 695 px, and the cap of 0.79
+(711 px) sits between the two. The width is the chunk's column in every tier,
+so a figure that fits its canvas settles at the same type on either; the
+picture tier only offers more rows. The tier is decided when the chunk closes
+(`isPictureSlide` in build.js), rides on the chunk as `data-canvas-tier`, and
+the stylesheet reads it as `--fig-cap`; `FIG_CAP` holds the four shares
+(chunk, picture, stacked divider, bleed) and the `canvas` gate holds them
+against the stylesheet. `figure-underfills-canvas` judges a picture slide against the
+ordinary sixteen-label box, so a flat figure is not called empty for room it
+was offered and did not need; `--check-fit` prints the share of the canvas
+actually reserved.
+
+**A `.bleed` chunk's canvas is the slide frame: 50.6 × 28.5 labels, 1600 ×
+900 px.** `.bleed` is the fifth width word, and it is the same rule as the
+other four read at its limit – the canvas is the chunk's column in labels, and
+this chunk pads nothing, so its column is the frame. It is legal only on a
+picture slide, by exactly the test above (heading off the slide, no footnote,
+no dock, one `::: draw` as the whole on-screen body); anything else is refused
+as `bad-bleed`, in the build and in `lint.js`, with what stands in the way
+named. A `frame` on the figure's own opener is refused with the same code,
+because both name the canvas, and the deck's `draw-defaults: frame …` does not
+reach a `.bleed` chunk: the chunk's word is the more specific answer, as a
+figure's own `frame` is against the deck's. A `::: backdrop` behind the
+drawing, a `::: overlay` on it (its inset is still the frame's gutter),
+`step` blocks, `autoplay`, `.figure-type-NNN`, a `> note:` and an
+`::: expand` all go with it. The height is derived rather than chosen –
+`FIG_REF_SLIDE_H_PX / FIG_REF_BODY_PX`, the fourth entry of
+`FIG_TIER_H_LABELS` – and its cap is 1, so `fitZoomToChunk` gives this one
+tier the whole viewport instead of 94 % of it (`fitAvail`): a canvas one frame
+tall is over 0.94 by construction, and without the branch every bleed slide
+was stepped down a notch.
+
+**What it buys is room, and by itself it makes nothing bigger.** A figure
+that fitted its `.full` canvas renders at the same size, centred in the
+frame; raise `figure-type` to use the room – `--check-fit`'s room line says
+how far. Only a figure *past* its canvas grows directly, because the box it
+is capped to is the frame instead of the column: 1408 → 1600 px across, 711
+→ 900 px down. `figure-underfills-canvas` judges a `.bleed` figure against
+the whole of its own canvas – the chunk said the drawing is the slide – and
+names `.full` as the way back. Three things it does not do: there is no
+deck-wide switch, a divider or a cover cannot bleed (a stacked divider keeps
+its 0.72 tier), and there is no gutter option – the drawing reaches the
+frame's edges, under the slide number and the `+ note` mark, so the author
+leaves the air inside the drawing. A *photograph* that fills the frame is
+`::: backdrop`, not this.
 
 **The height does not come down by the prose under the drawing**, and that was
 measured rather than assumed (`docs/history/PLAN-figure-defaults.md` §6 item 7). A shorter
@@ -119,7 +179,7 @@ drawing, and the canvas rides the channel a stepped figure's union box already
 rode: `data-live-viewbox` for the attribute the runtime swaps, and
 `--dg-live-type-w` / `--dg-live-ar` / `--dg-live-ink-x` beside the print
 numbers for the three a stylesheet reads. **Read `--dg-fit-w`, never
-`--dg-type-w`, from anything that measures a live view** – `AUDIENCE_CSS`
+`--dg-type-w`, from anything that measures a live view** – `runtime/audience.css`
 resolves the fallback chain once on `.psi-diagram`, and `figureCapProbe`,
 `--check-fit` and `test/figure-type.mjs` all read the resolved value.
 
@@ -259,9 +319,9 @@ A figure written `autoplay 1200` walks its own steps on a timer once the slide i
 Two decisions carry the runtime, and both are about not inventing state:
 
 - **It calls `advanceReveal()`, so it is the Space key on a timer.** A private step index would have let the drawing and the reveal counter disagree, and the next Space would jump. Because it *is* the counter, the speaker view follows through the ordinary state broadcast, the freeze gate applies, and localStorage recovery is unchanged.
-- **It runs in the audience only** – the state root – **and the first key, pointer or wheel event on that slide retires its clock.** Two windows both advancing would take two beats per tick; and a lecturer who has touched the deck has taken over, so a timer resuming underneath them is worse than no timer. Verified in a browser: interrupted one beat in, the figure froze there and stayed frozen for three seconds, and a manual Space then advanced it by exactly one.
+- **It runs in the audience only** – the state root – **and the first key, pointer or wheel event on that slide retires its clock.** Two windows both advancing would take two beats per tick; and a lecturer who has touched the deck has taken over, so a timer resuming underneath them is worse than no timer. Verified in a browser: interrupted one beat in, the figure froze there and stayed frozen for three seconds, and a manual Space then advanced it by exactly one. A snapshot from the cockpit on the slide already up is a take-over too, **but only when it changes something** – this slide's beat, or a setting a key moves (`remoteTakesOver`: collapse, auto-fit, zoom, theme, overview, an expansion, the pan, …). It used to be any snapshot, so a cockpit repeating the slide, or handing it to a projection back from a reload (`handover: true`, `viewHooks.onPeerBoot`), stopped a loop nobody had touched. The take-over lasts until the slide is left: every arrival clears it, because a move from the cockpit presses no key on the projection and a figure taken over once from there otherwise stayed stopped for the rest of the session.
 
-It also refuses to start from a half-revealed slide: arriving at one means the lecturer left it that way, and finishing it for them is the surprise this must not spring. Bounded 200 ms – 60 s, **refused rather than clamped**, because a clamped number is a number the author did not write.
+It also refuses to start from a half-revealed slide: arriving at one means the lecturer left it that way, and finishing it for them is the surprise this must not spring. **A `cycle` is the exception: arriving at one rewinds it to the opening beat and starts the clock**, broadcast so the cockpit follows. A loop has no half-revealed state worth keeping, and it is never at its opening beat on a second visit – clicked through once in rehearsal, walked off from its last step, or reached backwards, which shows a slide fully revealed. Measured on a break slide, autoplay did nothing on every arrival after the first. Only an arrival rewinds (`restartAutoplay(arriving)`: `landSlide` when the slide changes, and the boot); leaving the overview on the slide it opened on, or a jump to the slide already up, is not one. `test/autoplay.mjs` walks all of it, the cockpit included. Bounded 200 ms – 60 s, **refused rather than clamped**, because a clamped number is a number the author did not write.
 
 **`cycle` repeats the walk**, which is what a cover figure usually wants while the audience is arriving. It rewinds by writing `revealed[id] = 1` through the same counter everything else reads, so the speaker view follows the rewind exactly as it followed the walk. The last beat is held for one delay like any other – **a second number for "how long to admire the finished picture" is a knob nobody asked for and one more thing to get wrong.** A bare `cycle`, read off the opener by the same `parseDrawOpener` and never handed to the compiler; `cycle` with no `autoplay` is `bad-autoplay` in both the build and `lint.js`, because there is nothing for it to repeat.
 
@@ -912,7 +972,7 @@ Consequences of those three decisions (under *What the compiler is*), and the ru
 
 - **A muted *line* is `--ink-soft` and a muted *word* is not.** `--ink-soft` is picked against the paper, and a caption is very often standing on something else: measured at 1600x900 on the default theme, `--ink-soft` type reads 3.44:1 on the paper, 2.76:1 on a `.tone-1` area and 2.11:1 on a `.tone-3` one, against the 3:1 anything on a projector has to clear. A line has no such floor – an axis is followed, not read – so it keeps the token and the 1.05 weight that say scaffolding, while `.muted text` is mixed straight out of the two inks (`color-mix(in oklab, var(--ink) 60%, var(--paper))`): 5.34 / 4.29 / 3.28 on the same three grounds. Two grounds it cannot answer for, and both are the ground being wrong rather than the type – a `.tone-4` area is the accent at full strength, where only the inverted label rule is legible, and a dark theme's paper, where the mix follows `--ink` and `--paper` and inverts with them.
 
-- **`dgOpacity` returns an element's *ink* opacity, and the stylesheet takes its ground down the rest of the way.** Group opacity is one alpha over everything inside it, so a box faded to 0.3 faded its words to 0.3 as well – 1.95:1 against its own fill on the paper and 1.88:1 standing on a `.tone-3` area, which is not quiet but unreadable. `DG_SOFT` is `{dim: 0.6, ghost: 0.75}` and `DG_SOFT_GROUND` is what `DIAGRAM_CSS` multiplies the shape, the stroke, the arrowhead and an image back down by, so the product is the 0.3 and the 0.45 that were there before, to the pixel: no existing figure's outline or fill moves and only the type inside a softened element gains. It stays inside the rule the old comment records, because the stylesheet touches a **child** of the group and never the group itself – the alphas multiply, so a `hide` still takes the whole element to zero, and the numbers land at once rather than tweening, which is what `dgApplyDiscrete` already does with visibility. Measured after: 4.65 / 4.41 / 4.13 for a dimmed box's label on paper, `.tone-1` and `.tone-3`.
+- **`dgOpacity` returns an element's *ink* opacity, and the stylesheet takes its ground down the rest of the way.** Group opacity is one alpha over everything inside it, so a box faded to 0.3 faded its words to 0.3 as well – 1.95:1 against its own fill on the paper and 1.88:1 standing on a `.tone-3` area, which is not quiet but unreadable. `DG_SOFT` is `{dim: 0.6, ghost: 0.75}` and `DG_SOFT_GROUND` is what `runtime/diagram.css` (`DIAGRAM_CSS` until it left build.js) multiplies the shape, the stroke, the arrowhead and an image back down by, so the product is the 0.3 and the 0.45 that were there before, to the pixel: no existing figure's outline or fill moves and only the type inside a softened element gains. It stays inside the rule the old comment records, because the stylesheet touches a **child** of the group and never the group itself – the alphas multiply, so a `hide` still takes the whole element to zero, and the numbers land at once rather than tweening, which is what `dgApplyDiscrete` already does with visibility. Measured after: 4.65 / 4.41 / 4.13 for a dimmed box's label on paper, `.tone-1` and `.tone-3`.
 
 - **`DG_CLASS_VOIDS` is the third table of that family, and the one that is an error.** A pair from two slots where the first *deletes the surface the second draws on*: `.bare` takes the outline off, so `{.bare .dashed}` and `{.bare .dotted}` draw nothing round the element at all. **`.bare` deletes the outline; `.clear` deletes the fill and keeps it** – that one line is the whole vocabulary of the pair, and `{.clear .dashed}` is what the author who wrote `{.bare .dashed}` meant, measured five times in one real keynote where the dashed zone simply never appeared. It is an error rather than a clash warning for the reason a same-slot pair is: it is decidable from the **written tail alone**, with no beat, no layout and no measurement, which is what lets `lint.js` mirror it – both files call `rejectClassOn`, which runs `rejectSlotPair` and then `rejectVoidPair` on what survived the kind gate. `.bare` with `.thick` needs no row: those two *are* one slot. Only two positives are refused; `{!bare .dashed}` under a `default box {.bare}` is exactly the line that takes the pair apart.
 - **A free `text` draws a ground only when it carries a fill, and it is the same drawable a box uses.** One mechanism, two defaults: a box's ground is the paper and opts out with `.clear`; a text's is nothing and opts in with a fill. `.paper` is in `DG_FILL_CLASSES` for exactly this reason – leaving it out was a hole where the class resolved, the CSS was emitted, and no rect was drawn for it to colour. Two traps, both of which cost a debugging session: the rect changes the element's **extents**, so it has to go through `put()` like any other drawable or the viewBox is computed from the bare glyph run and clips a padded label at the edge of a figure; and a `style` step can *change* the fill, so the rect is emitted in every frame of any text whose fill **slot** a step touches – a geometry key present in only some frames leaves the rect stranded in the others. Both halves of that condition are wider than they look and both were once narrow: it reads the step's removals as well as its additions, and it tests the whole slot rather than `DG_FILL_CLASSES`, because `.clear` is the slot's way of saying *no* fill. Either omission left a text that starts grounded and loses its ground at a beat with the rect in frame 0 and absent from frame 1, and the runtime visits only the keys a frame mentions – so the ground stayed painted for the rest of the figure. **This is one pattern with three instances now** (print arrowheads, runtime arrowheads, this): a drawable whose presence a beat can change has to be present in every frame, with the numbers saying whether it is there. `vis` cannot carry any of them – `vis` is keyed by element, and these are drawables inside an element's group.
@@ -979,14 +1039,14 @@ coordinate, which the fifth placement trap no longer lets happen.
 
 **Development state, like `::: draw` itself.** The spec, the build plan and a running build log are in `editor.md`; §15 there is the thing to read before picking the work up. What follows is only the part a change to this repo has to not break.
 
-Ships into the live views whenever the lecture contains a diagram, gated by the `editor:` frontmatter key (`both` / `speaker` / `none`). **Measured in the built page: ~440 KB** of compiler, UI and chrome, on top of the 276 KB of fonts – the difference between building `lectures/diagrams` as it stands and building it with `editor: none`. (The plan's estimate of ~150 KB was taken at phase 3, before the UI existed, and the 295 KB re-measurement before the docking, alignment, step-pane and layout-control slices.) A lecture with no diagram pays nothing, and each figure additionally carries its own source – a couple of hundred bytes to a couple of kilobytes – plus, only in a view that ships the editor, the markup for any image it holds.
+Ships into the live views whenever the lecture contains a diagram, gated by the `editor:` frontmatter key (`both` / `speaker` / `none`). **Measured in the built page: ~490 KB** of compiler, UI and chrome, on top of the 276 KB of fonts – the difference between building `lectures/diagrams` as it stands and building it with `editor: none`. That is with the comments stripped on the way out (`strip-comments.mjs`); with them, under `PSI_KEEP_COMMENTS=1`, it is about 1 MB. (The plan's estimate of ~150 KB was taken at phase 3, before the UI existed, and the 295 KB re-measurement before the docking, alignment, step-pane and layout-control slices.) A lecture with no diagram pays nothing, and each figure additionally carries its own source – a couple of hundred bytes to a couple of kilobytes – plus, only in a view that ships the editor, the markup for any image it holds – for a raster without its `data:` URI, which the table names by node (`from`) and `dgeImageHrefs` in the editor reads back off the drawn `<image>` on first sight, because the drawing already carries those bytes.
 
 - **It edits source text, not a model.** It parses the block, records where every token sits, answers a drag by rewriting the smallest span it can, and re-runs the same compiler the build runs. There is no second representation to drift and no file the editor owns. `createSpanTable()` in `diagram-core.mjs` is the whole interface between a gesture and the source.
 - **The panel reads its controls off the *statement*, not off the kind.** A `bars`, `grid` or `plot` frame is a `box` as far as the layout is concerned, so `dgeKindOpts` keyed on `el.kind` offered it `pad` – a word its statement refuses – and never offered `space`, which it takes. The frame carries `frame: <statement>` for exactly this. The same distinction closed a live trap: `spanOf(id, 'label')` returns the first quoted token, which on a `bars` line is *the values*, so the panel's label field was one keystroke from overwriting a chart's data under a name that gave no warning. A frame now has no label span and no label field.
 - **A step is shown by what it *does*, not by what it says.** `dgeStepChanges` diffs the resolved state either side of the beat, because the ops are not the answer: `show @xor` is one line and three elements, an edge appears because both its ends did, a container because its members did. The result is a chip per affected element in the panel and a dashed mark on the drawing, and without it the only way to learn what a beat is for was to press Space and watch. The step pane sits **above** the empty-selection branch – it describes the beat, and "nothing selected" is exactly when that matters most.
 - **Panel chips need a class per pane.** Waypoints, tags and a step's ops all render as `.dge-chip`, so a selector naming only that picks whichever pane is first in the DOM. A spec removing waypoints started deleting step ops the day a pane was added above it; `.dge-chip-via` is the fix, and the rule is the general one.
 - **An option gets a control when the vocabulary is a closed word list**, not only when it is a number. `point` (which way a chevron or a wedge aims) is a swatch row like a class slot, offered only where the resolved outline actually has a point – a control that can only produce a compiler refusal is not a control. `DG_KEYED_ATTRS` is what makes a `keyword value` option addressable at all; anything positional (a `bars` values string, a `grid`'s `8x12`, a `plot`'s axis titles) is still a text edit.
-- **`editor.mjs` and `editor.css` are read from disk and inlined**, like `diagram-core.mjs`. That is what makes them ordinary files: a backtick or a `\s` in them means what it says, where the same character in `AUDIENCE_JS` is a parse error or a silently broken regex. The wrapper escapes `</script`; `editor.css` goes through `assertStylesheetsWellFormed()`.
+- **`editor.mjs` and `editor.css` are read from disk and inlined**, like `diagram-core.mjs`. That is what makes them ordinary files: a backtick or a `\s` in them means what it says, where the same character in a template literal in `build.js` is a parse error or a silently broken regex – which is why the runtime scripts and stylesheets moved out into `runtime/` as well. The wrapper escapes `</script`; `editor.css` goes through `assertStylesheetsWellFormed()`.
 - **A gesture plans against the state it started from.** `dgeGestureBase()` captures `{source, model, boxes, spans}` at pointerdown, and the viewBox is pinned for the duration. Without either, each `pointermove` measures its delta against a mapping the previous move already changed, and the drag compounds – a 60px drag came out as `gap 8.45`.
 - **Zoom is the frame's size, not a transform.** A transform does not change the layout box, so a frame wider than the canvas is clamped to the start edge by the grid instead of being centred, and the scaled figure sits off to the side. Pan stays a transform, which is exactly the thing that should not affect layout.
 - **The chrome keys off `body[data-mode]`, never a theme name** – the same rule the help sheet, the TOC, the search panel and the cockpit footer follow, and it is why the editor works in all seven themes including the two phosphor modes. The canvas needs nothing: it is the compiler's own SVG, already painted in `--ink` / `--paper` / `--rule`.
@@ -998,5 +1058,5 @@ Ships into the live views whenever the lecture contains a diagram, gated by the 
 - **The entry point lives in the focus card and must stay outside it.** The pencil is appended to `document.body`, not to `#psiINT-figure-overlay` – it is `position: fixed` either way, and putting it inside the subtree its own `MutationObserver` watches makes its insertion a mutation, which re-runs the sync, which inserts it again. That loop hangs the tab.
 - **Four tiers for where an edit goes**, tried in order: the `--watch` socket (now two-way), the clipboard, File System Access where it exists, and `localStorage` for a reader whose `audience.html` is a build artefact. The watch server refuses a patch unless the nonce matches this build, the range is one a `::: draw` block actually occupied, the bytes there still match what that block compiled from, **and** the bytes the page believes are there still match – the last check is what stops a second tab silently taking the first one's change when an edit happens to keep the block's length.
 - **The watch socket binds to `127.0.0.1`.** It omitted `host` before, which for a one-way reload socket was untidy and for one that can write to the author's disk is not.
-- **An edit syncs as its own message**, `diagram-edit`, following the `video` precedent rather than the state snapshot – see `speaker.md` §2 for why, and for the rest of that table. Three things keep that sync honest: an edit committed while frozen is queued and flushed on thaw (`psiEditorThaw`, called by `toggleFreeze`); a received edit is persisted the way a local one is, or reopening the editor loaded pre-edit source and the next gesture reverted the peer's work; and under `editor: speaker` the message carries the compiled figure too, because the projection ships no compiler. The DOM half of applying an edit – swapping the drawing, its frames payload, the runtime and the focus-card clone – is `dgSwapFigure` in the shared diagram runtime, one text for the editor's path and the no-editor path.
+- **An edit syncs as its own message**, `diagram-edit`, following the `video` precedent rather than the state snapshot – see `speaker.md` §2 for why, and for the rest of that table. Three things keep that sync honest: an edit committed while frozen is queued and flushed on thaw (`psiEditorThaw`, called by `toggleFreeze`); a received edit is persisted the way a local one is, or reopening the editor loaded pre-edit source and the next gesture reverted the peer's work; and under `editor: speaker` the message carries the compiled figure too, because the projection ships no compiler. The DOM half of applying an edit – swapping the drawing, its frames payload, the runtime and the focus-card clone – is `dgSwapFigure` in the shared diagram runtime (`runtime/diagram.js`), one text for the editor's path and the no-editor path.
 - **`frozen` and `state` are top-level `let`/`const` in a classic script**, so they are *not* properties of `window`. The editor reads the freeze state off `#psiINT-freeze-btn`, which is the same fact made visible. Function declarations (`sendToPeer`, `dgRenderInto`) are global and can be called directly.

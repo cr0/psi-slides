@@ -502,7 +502,8 @@ speaker view and `print-notes.html` show it, the projection never does.
 - `A` cycles the **theme**: four light ones with different accent colours, a neutral dark one, and two green-and-amber terminal ones.
 - `+` `-` `0` set the **text size**; `#` cycles **auto-fit** through its three modes, which is worth trying right here – this chunk is longer than the screen.
 - `B` **blanks the projection**.
-- `D` **puts a live demo on the projection**: a window or a screen of this machine, chosen in a picker, until `D` again. The very first capture on a Mac fails while macOS asks for screen-recording rights – allow it and press `D` again, so do that once before the talk.
+- `Shift`-`T` sets a **countdown** for an exercise or a break: `5` is five minutes, `2:30` two and a half. A bar runs along the top edge with the time left beside it, in both windows, and three beeps sound at the end unless you click the bell.
+- `D` **puts a live demo on the projection**: a window or a screen of this machine, chosen in a picker. `D` again pauses it, and once more brings the same window back without the picker; `Shift`-`D` picks another one. The very first capture on a Mac fails while macOS asks for screen-recording rights – allow it and press `D` again, so do that once before the talk.
 - `L` cycles the **slide numbers**: in a row (the default), stacked, or off.
 - `M` shows or hides the **`+ note` button** in the slide's left gutter – the hint for `N`, which opens an annotation whether the hint is drawn or not.
 
@@ -532,7 +533,7 @@ speaker view and `print-notes.html` show it, the projection never does.
 
 ## principle: Two decisions make a layout | a width class on the heading, and `:::` blocks in the body {.standard #layout-axes}
 
-**A layout is two independent decisions: how wide the chunk is, and how its body is arranged inside that width.** The heading picks one of four widths – `{.narrow}`, `{.standard}`, `{.wide}`, `{.full}` – and `:::` blocks in the body do the rest.
+**A layout is two independent decisions: how wide the chunk is, and how its body is arranged inside that width.** The heading picks one of four widths – `{.narrow}`, `{.standard}`, `{.wide}`, `{.full}` – and `:::` blocks in the body do the rest. A fifth word, `{.bleed}`, is not a width for text: it gives the whole frame to one drawing, and the decoration lecture shows it.
 
 **A `.wide` chunk with a `::: side` body is the usual shape for a figure with commentary beside it.** The width is the decision about the slide, and the blocks work inside it.
 
@@ -927,7 +928,7 @@ One command is for after the writing rather than during it: `node build.js <sour
 
 A source file can switch one check off with `<!-- linter: ignore reveal-overuse, density -->` anywhere in the body. It has to be ordinary text to count: inside a code block or between backticks, as in the sentence you are reading, it is an example and not an instruction. This lecture carries a real one at the top, for `density`, and says there why.
 
-## free: Deciding how a lecture opens | eleven frontmatter keys, and `lang:` beside them {.wide #view-defaults}
+## free: Deciding how a lecture opens | twelve frontmatter keys, and `lang:` beside them {.wide #view-defaults}
 
 **A lecture can set its own starting look instead of inheriting whatever the reader last chose.**
 
@@ -952,10 +953,12 @@ neighbours: hidden      # dim | hidden – whether the slide
 transition: cut         # pan | cut | fade – how a slide change looks
 reader: off             # on | off – the documents' contents
                         # sidebar and highlights
+pitchblack: on          # on | off – the dark themes on a
+                        # true black ground, for a projector
 ---
 ```
 
-## free: The language, and which setting wins | `lang:`, and the rule for the eleven keys {.wide #view-lang}
+## free: The language, and which setting wins | `lang:`, and the rule for the twelve keys {.wide #view-lang}
 
 ```yaml
 lang: de                # the language the lecture is written in:
@@ -963,13 +966,15 @@ lang: de                # the language the lecture is written in:
                         # when you leave it out
 ```
 
-**`lang:` picks the hyphenation dictionary, and by default only the two printed views use it: a long German compound breaks at the end of a line there instead of leaving a hole, while the projection and the lectern view do not hyphenate.** `style: {hyphenate: all}` puts it into the projection too, which a German lecture at `.narrow` usually wants, and `none` takes it out everywhere. Unlike the eleven keys on the last slide, it is not a setting the reader could change: it describes the lecture.
+**`lang:` picks the hyphenation dictionary, and by default only the two printed views use it: a long German compound breaks at the end of a line there instead of leaving a hole, while the projection and the lectern view do not hyphenate.** `style: {hyphenate: all}` puts it into the projection too, which a German lecture at `.narrow` usually wants, and `none` takes it out everywhere. Unlike the twelve keys on the last slide, it is not a setting the reader could change: it describes the lecture.
 
 **A key you write beats whatever the reader last chose, and a key you leave out leaves that choice alone.** So in a lecture that sets none of them, font, theme and slide numbers follow the reader from lecture to lecture.
 
 `slide-numbers` applies to `print.html` and `print-notes.html` too, and `print-slide-numbers:` overrides it there when the printed document wants different numbering from the projection. A value the tool does not know stops the build and lists the ones it does.
 
 **`neighbours`, `note-button` and `transition` are the ones a keynote sets and a lecture does not.** `transition: cut` lands on the next slide without the camera glide, and `fade` dips through the paper; both hide the neighbours unless you also write `neighbours: dim`. `neighbours: hidden` takes off the projection the faint slides above and below, which otherwise show where you are in the column. `note-button: off` hides the `+ note` hint in the slide's left gutter; `N` still opens an annotation, and `M` shows or hides the hint at any time, in either window.
+
+**`pitchblack: on` is for a projector, which cannot show a dark grey as black.** The three dark themes then stand on a true black ground instead of their own dark paper, and a light theme is left as it is. It has no key: `Ctrl/Cmd`-`K`, type `pitch`, `Enter` switches it in either window, and the choice follows you from lecture to lecture like the theme.
 
 `reader: off` ships the two documents without the contents sidebar and highlights.
 

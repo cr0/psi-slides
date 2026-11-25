@@ -32,12 +32,12 @@
  */
 import fs from 'node:fs';
 import path from 'node:path';
-import { ROOT } from './harness.mjs';
+import { ROOT, engineText } from './harness.mjs';
 
 export const name = 'elevation: the shadow ladder stays inside the slide padding';
 
 export async function run({ report }) {
-  const build = fs.readFileSync(path.join(ROOT, 'build.js'), 'utf8');
+  const build = engineText();
 
   // The base type size, in the clamp's linear middle. Outside it the ratio is
   // not constant, and outside it the design is not either: the floor is a

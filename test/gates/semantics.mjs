@@ -31,7 +31,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { frames, render, spans, ROOT } from './harness.mjs';
-import { DG_THEMES, dgSpans, dgMeasure, dgTokenize, DG_QUIET_SCALE,
+import { DG_THEMES, dgBarFillCss, dgSpans, dgMeasure, dgTokenize, DG_QUIET_SCALE,
   DG_LABEL_H, DG_GAP_JOINED, DG_HEAD, DG_FONT,
   DG_ELBOW_ARRIVE, DG_ELBOW_LEAVE } from '../../diagram-core.mjs';
 
@@ -195,22 +195,60 @@ export async function run({ report }) {
     }
   }
 
+  // ── the documents' dark scheme is the dark theme ─────────────────
+  // print.html follows a dark screen with DARK_TOKENS (printDarkCss), a copy
+  // of body[data-theme=dark] in runtime/audience.css (AUDIENCE_CSS until it
+  // left build.js) so that the gates below can go on reading that block as
+  // text. A copy is held equal here, token by token: DARK_TOKENS out of
+  // build.js, the theme block out of the stylesheet.
+  {
+    const src = fs.readFileSync(path.join(ROOT, 'build.js'), 'utf8');
+    const live = fs.readFileSync(path.join(ROOT, 'runtime/audience.css'), 'utf8');
+    const tb = src.slice(src.indexOf('const DARK_TOKENS = {'));
+    const tokens = Object.fromEntries([...tb.slice(0, tb.indexOf('\n};')).matchAll(/^\s+'?([a-z-]+)'?: '([^']+)',/gm)]
+      .map(m => [m[1], m[2]]));
+    const theme = (live.match(/body\[data-theme=dark\]\s*\{([^}]*)\}/) || [, ''])[1];
+    const decl = (k) => (theme.match(new RegExp(`--${k}:\\s*([^;]+);`)) || [])[1];
+    const pairs = [['paper', 'paper-own'], ['paper-warm', 'paper-warm'], ['ink', 'ink'], ['ink-soft', 'ink-soft'], ['rule', 'rule'], ['emph', 'emph']];
+    const off = pairs.filter(([t, c]) => tokens[t] !== decl(c)).map(([t, c]) => `${t}: ${tokens[t]} / ${decl(c)}`);
+    ok(Object.keys(tokens).length === 6 && !off.length,
+       'DARK_TOKENS, the documents\' dark scheme, is body[data-theme=dark] token for token', off.join('; '));
+  }
+
   // ── the linter's theme table is the stylesheet's ─────────────────
   // DG_THEMES says which theme loses a column; build.js says what the theme
   // is. Copied numbers, so a gate that reads both and compares.
+  //
+  // A dark theme names its paper as --paper-own and has --paper read it, so
+  // that pitchblack can take --paper to black and still mix a figure's quiet
+  // fills over the theme's own paper (--dg-ground). The table holds that
+  // paper, not the black: under the switch every fill is the colour it was
+  // and the ground under it is darker, so each ratio dgBarContrast answers
+  // is a floor - which the last check here computes rather than asserts.
+  //
+  // The theme blocks, the root palette and the pitchblack rule are in
+  // runtime/audience.css (AUDIENCE_CSS until it left build.js), whose head,
+  // up to --zoom, is the :root block; the list of dark themes,
+  // DARK_THEME_NAMES, is still in build.js.
   {
-    const css = fs.readFileSync(path.join(ROOT, 'build.js'), 'utf8');
+    const build = fs.readFileSync(path.join(ROOT, 'build.js'), 'utf8');
+    const css = fs.readFileSync(path.join(ROOT, 'runtime/audience.css'), 'utf8');
     const trip = (block, tok) => {
       const m = block.match(new RegExp(`--${tok}:\\s*oklch\\(([\\d.]+) ([\\d.]+) ([\\d.]+)\\)`));
       return m ? [Number(m[1]), Number(m[2]), Number(m[3])] : null;
     };
-    const root = css.slice(css.indexOf('const AUDIENCE_CSS = `'), css.indexOf('--zoom:'));
+    const root = css.slice(0, css.indexOf('--zoom:'));
     const inkL = Number((root.match(/--ink-l:\s*([\d.]+)/) || [])[1]);
     for (const [name, want] of Object.entries(DG_THEMES)) {
       const m = css.match(new RegExp(`body\\[data-theme=${name}\\]\\s*\\{([^}]*)\\}`));
       const block = m ? m[1] : '';
+      const isDark = /--paper-own:/.test(block);
+      if (isDark) {
+        ok(/--paper:\s*var\(--paper-own\);/.test(block),
+          `${name} names its paper once, as --paper-own, and --paper reads it`, block.trim().split('\n')[0]);
+      }
       const got = {
-        paper: trip(block, 'paper') || trip(root, 'paper'),
+        paper: trip(block, 'paper-own') || trip(block, 'paper') || trip(root, 'paper'),
         ink: trip(block, 'ink') || [inkL, 0.01, 260],
         emph: trip(block, 'emph') || trip(root, 'emph'),
       };
@@ -218,6 +256,35 @@ export async function run({ report }) {
       ok(same(got.paper, want.paper) && same(got.ink, want.ink) && same(got.emph, want.emph),
         `DG_THEMES agrees with build.js for ${name}`, JSON.stringify(got));
     }
+    // Every dark theme is one pitchblack reaches with its tones intact: the
+    // list the runtime keys data-mode off, against the blocks that carry a
+    // --paper-own. A dark theme added with a bare --paper would build, and
+    // lose its tone fills on a black ground.
+    const darkNames = JSON.parse(((build.match(/const DARK_THEME_NAMES = (\[[^\]]*\]);/) || [])[1] || '[]').replace(/'/g, '"'));
+    const owning = darkNames.filter((n) => /--paper-own:\s*oklch\(/.test(
+      (css.match(new RegExp(`body\\[data-theme=${n}\\]\\s*\\{([^}]*)\\}`)) || [])[1] || ''));
+    ok(darkNames.length >= 3 && owning.length === darkNames.length,
+      'every dark theme carries a --paper-own for pitchblack to mix over', `${owning.join(', ')} of ${darkNames.join(', ')}`);
+    ok(/body\[data-mode=dark\]\[data-pitchblack=on\] \{\s*--paper: oklch\(0 0 0\);\s*--dg-ground: var\(--paper-own\);\s*\}/.test(css),
+      'pitchblack takes --paper to black and hands the theme\'s own paper to --dg-ground');
+    // runtime/diagram.css, DIAGRAM_CSS until it left build.js, read as the
+    // file stands: the bar fills are its one generated block, checked below.
+    const dgCss = fs.readFileSync(path.join(ROOT, 'runtime/diagram.css'), 'utf8');
+    const mixes = [...dgCss
+      .matchAll(/color-mix\(in oklab, var\(--(?:ink|emph)\) \d+%, ([^;]*?)\);/g)].map((m) => m[1])
+      .filter((m) => m.includes('--paper'));
+    ok(mixes.length === 5 && mixes.every((m) => m === 'var(--dg-ground, var(--paper))'),
+      'every mix against the paper in runtime/diagram.css goes over --dg-ground', mixes.join(' | '));
+    ok(dgBarFillCss().includes('var(--dg-ground, var(--paper))') && !/, var\(--paper\)\)/.test(dgBarFillCss().replace(/var\(--dg-ground, var\(--paper\)\)/g, '')),
+      'and so does every bar fill');
+    // Black under an unchanged fill: no ratio dgBarContrast models can fall,
+    // provided the fill is the lighter of the two - which it is exactly when
+    // both inks of a dark theme are lighter than its paper. Then the fill,
+    // a mix of an ink and that paper, lies above the paper, and a ground
+    // below the paper only widens the ratio. So the linter's table needs no
+    // row for the switch, and this is the premise it rests on.
+    const below = darkNames.filter((n) => !(DG_THEMES[n].ink[0] > DG_THEMES[n].paper[0] && DG_THEMES[n].emph[0] > DG_THEMES[n].paper[0]));
+    ok(below.length === 0, 'in every dark theme both inks are lighter than the paper, so black under an unchanged fill only raises a contrast', below.join(', '));
   }
 
   // ── a removal reaches what the statement expands into ─────────────
@@ -870,13 +937,15 @@ export async function run({ report }) {
     // The stylesheet half. Both rules exist, the one that keeps the outline
     // off is the more specific of the two, and it is written after the
     // .tone-4.emph rule it ties with – so a cell carrying all three is still
-    // un-stroked. Read as text, because what it asserts is source order.
-    const css = fs.readFileSync(path.join(ROOT, 'build.js'), 'utf8');
+    // un-stroked. Read as text, because what it asserts is source order – in
+    // runtime/diagram.css, the figures' stylesheet (DIAGRAM_CSS until it left
+    // build.js).
+    const css = fs.readFileSync(path.join(ROOT, 'runtime/diagram.css'), 'utf8');
     const emphAt = css.indexOf('.psi-diagram .emph > :is(rect, circle, .dg-shape)');
     const bareAt = css.indexOf('.psi-diagram .bare.emph > :is(rect, circle, .dg-shape) { stroke: none; }');
     const toneAt = css.indexOf('.psi-diagram .tone-4.emph > :is(rect, circle, .dg-shape)');
     ok(bareAt > 0, 'the stylesheet says emph draws no outline on a .bare element',
-      'no .bare.emph rule in build.js');
+      'no .bare.emph rule in runtime/diagram.css');
     ok(bareAt > emphAt && emphAt > 0 && bareAt > toneAt && toneAt > 0,
       'and it is written after both rules it has to beat, which is what settles the tie',
       `emph ${emphAt}, tone-4.emph ${toneAt}, bare.emph ${bareAt}`);

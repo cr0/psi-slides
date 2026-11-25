@@ -1,8 +1,10 @@
 // FILES in scripts/stage-engine.mjs is a hand-written list of the files
 // build.js reads about itself, and nothing but this test holds the two
 // together. When they disagree the packaged app does not degrade – a
-// run-time read that is not staged throws ENOENT inside a renderer, before
-// any view reaches disk, so every build in the app fails with a stack trace.
+// run-time read that is not staged fails every build in the app: since the
+// pre-flight (assertEngineComplete in build.js) with one sentence naming the
+// file, before that with an ENOENT stack out of a renderer, and either way
+// before any view reaches disk.
 // cue-cards.mjs sat off the list from the day it landed through
 // builder-0.1.0 and builder-0.1.1.
 //
@@ -51,12 +53,12 @@ test('every file build.js reads at run time is staged', () => {
   const reads = runtimeReads();
   // A scan that silently finds nothing passes every comparison and guards
   // nothing, so the count is asserted before the membership.
-  assert.equal(reads.length, 6, `expected 6 run-time reads, found ${reads.length}: ${reads.join(', ')}`);
+  assert.equal(reads.length, 24, `expected 24 run-time reads, found ${reads.length}: ${reads.join(', ')}`);
   const files = stagedFiles();
   for (const name of reads) {
     assert.ok(files.includes(name),
       `build.js reads ./${name} at run time but stage-engine.mjs does not stage it – ` +
-      'the packaged app would fail every build with ENOENT');
+      'the packaged app would refuse every build, naming the file');
   }
 });
 
@@ -79,8 +81,12 @@ test('desktop.yml runs on every engine file the app stages', () => {
   const yml = readFileSync(new URL('../../.github/workflows/desktop.yml', import.meta.url), 'utf8');
   const filtered = new Set([...yml.matchAll(/^\s*- '([^']+)'$/gm)].map((m) => m[1]));
   assert.ok(filtered.has('desktop/**'), 'the path filter is not in the shape this test reads');
+  // A folder of engine files is filtered as `folder/**` – runtime/, where the
+  // stylesheets and scripts that left build.js live – so a new file there
+  // runs the desktop jobs without a third list to keep.
+  const folders = [...filtered].filter((p) => p.endsWith('/**') && p !== 'desktop/**').map((p) => p.slice(0, -2));
   for (const name of stagedFiles()) {
-    assert.ok(filtered.has(name),
+    assert.ok(filtered.has(name) || folders.some((f) => name.startsWith(f)),
       `stage-engine.mjs stages ${name} but desktop.yml does not run on it – ` +
       'a change to it would ship into the app untested');
   }

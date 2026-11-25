@@ -19,11 +19,13 @@ import fs from 'node:fs';
 import { tmpDir } from './tmp.mjs';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
-import { serve, ROOT } from './harness.mjs';
+import { serve, settle, ROOT } from './harness.mjs';
 
 export const name = 'live-sync · freeze, landing and focus across the two windows';
 export const lecture = 'tutorial';   // built for other specs already; unused here
 export const view = 'audience';
+// Run alone, after the parallel batch (test/run.mjs): two presses have to land inside one 260 ms fade.
+export const serial = true;
 
 const BODY = `
 ## title: {#title}
@@ -132,6 +134,15 @@ function buildDeck(front, body = BODY) {
 const idOf = (p) => p.evaluate(() => (flatChunks[state.activeIdx] || {}).id);
 const idxOf = (p, id) => p.evaluate((i) => flatChunks.findIndex(c => c.id === i), id);
 const wait = (p, ms) => p.waitForTimeout(ms);
+// Until the projection has arrived on a slide the cockpit drove it to, at
+// most `ms`. Under fade the two windows land one after the other - the
+// cockpit at the bottom of its own dip, which is when it sends the slide,
+// and the projection at the bottom of the dip that message starts - and
+// settle() asks each window on its own whether it holds still, so the
+// projection can answer before the message has reached it. Read right after,
+// it was still on the slide being left in two runs out of five.
+const landed = (p, id, ms = 2000) => p.waitForFunction(
+  (i) => (flatChunks[state.activeIdx] || {}).id === i && !fadePending, id, { timeout: ms, polling: 5 }).catch(() => {});
 
 async function openPair(ctx, port, errors) {
   const aud = await ctx.newPage();
@@ -147,17 +158,19 @@ async function openPair(ctx, port, errors) {
   return { aud, spk };
 }
 
+// A key, and then until both windows hold still (harness.mjs, settle), at
+// most the time it used to sleep.
 async function key(p, k, ms = 300) {
   await p.bringToFront();
   await p.keyboard.press(k);
-  await wait(p, ms);
+  await settle(p, ms);
 }
 
 async function goTo(p, id) {
   // The deck's own hash route: jumpTo, broadcast and all.
   await p.bringToFront();
   await p.evaluate((i) => { location.hash = '#' + i; }, id);
-  await wait(p, 500);
+  await settle(p, 500);
 }
 
 export async function run({ page, report }) {
@@ -244,8 +257,17 @@ export async function run({ page, report }) {
     const a1 = await aud.evaluate(() => revealed.auto ?? 0);
     ok(a1 !== a0 || await aud.evaluate(() => autoplayTimer !== 0),
       'and the figure plays itself on the projection', `${a0} -> ${a1}`);
-    const sAuto = await spk.evaluate(() => revealed.auto ?? 0);
-    ok(sAuto === await aud.evaluate(() => revealed.auto ?? 0), 'the cockpit follows the clock', String(sAuto));
+    // The figure keeps playing, so a tick can land between the two reads and
+    // the cockpit is then one message behind for a moment. What is claimed is
+    // that it follows, so ask until both windows name the same beat.
+    let sAuto, aAuto;
+    for (let i = 0; i < 20; i++) {
+      sAuto = await spk.evaluate(() => revealed.auto ?? 0);
+      aAuto = await aud.evaluate(() => revealed.auto ?? 0);
+      if (sAuto === aAuto) break;
+      await wait(aud, 50);
+    }
+    ok(sAuto === aAuto, 'the cockpit follows the clock', `${sAuto} vs ${aAuto}`);
     // A press in the cockpit takes the figure over on the projection too.
     await key(spk, 'ArrowUp', 100);
     await wait(aud, 200);
@@ -366,11 +388,15 @@ export async function run({ page, report }) {
       // runs as a remote apply.
       const p2 = await openPair(ctx, f2.port, errors);
       await goTo(p2.spk, 'auto');
+      await landed(p2.aud, 'auto');
       ok(await idOf(p2.aud) === 'auto', 'fade: the cockpit drives the projection onto the autoplay figure', await idOf(p2.aud));
       // End to end, timed so the old clock's next tick falls in the dip: the
       // press comes as the last beat lands, and the cockpit's dip plus the
-      // projection's are about one autoplay delay long.
-      const segs = await p2.aud.evaluate(() => countSegments(flatChunks[state.activeIdx].el));
+      // projection's are about one autoplay delay long. Counted on #auto by
+      // name: counted on the live slide, a projection still in its dip gave
+      // the title's count, the wait below timed out, and the press landed on
+      // an inner beat.
+      const segs = await p2.aud.evaluate(() => countSegments(flatChunks.find(c => c.id === 'auto').el));
       await p2.aud.waitForFunction((n) => revealed.auto === n, segs, { timeout: 4000, polling: 5 }).catch(() => {});
       await p2.spk.waitForFunction((n) => revealed.auto === n, segs, { timeout: 1000, polling: 5 }).catch(() => {});
       await p2.spk.bringToFront();
@@ -381,6 +407,7 @@ export async function run({ page, report }) {
       // And directly: inside the projection's dip the slide being left has no
       // clock. The figure is made new again in both windows so it plays.
       await goTo(p2.spk, 'three');
+      await landed(p2.aud, 'three');
       await p2.aud.evaluate(() => { delete revealed.auto; autoplayStoppedOn = null; });
       await p2.spk.evaluate(() => { delete revealed.auto; autoplayStoppedOn = null; });
       await goTo(p2.spk, 'auto');

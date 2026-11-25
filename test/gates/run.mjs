@@ -79,6 +79,27 @@
  *              delete, duplicate, copy and paste, a step's ops, a resize,
  *              the reader's shelf - driven in a vm with diagram-core as
  *              window.PSI_DG and a DOM that is never there
+ *   skills     the Claude skills the site offers for download: each
+ *              SKILL.md within the published name and description limits
+ *              and readable by a strict YAML parser, and each ZIP with the
+ *              skill's folder at its top level, the bundled reference
+ *              file, the addresses of what it names, the same bytes twice
+ *   zoom-scope every CSS rule that reads var(--zoom) sits on a slide, which
+ *              is what lets the auto-fit walk measure on the chunk alone
+ *   cli        the command line's one flag table: every flag main() reads
+ *              has a row (a flag without one is refused as unknown), every
+ *              row is read, and CLAUDE.md's commands block names them all
+ *   strip      the comments taken out of what a view is handed, and nothing
+ *              else: the cases a regex strip gets wrong, the spliced modules'
+ *              exported tables equal before and after, and every runtime
+ *              and stylesheet literal routed through the strip
+ *   engine-files  every file build.js reads beside itself is on the list
+ *              its pre-flight checks before a build, and the check runs
+ *              first in buildOnce
+ *   integrate  --integrate-annotations rule by rule: old annotation-only
+ *              snippets byte for byte, every rule for the edited notes, the
+ *              lines that are not structure, and the runtime's snippet
+ *              builder sent through the integrator
  *   identity   the accent arithmetic in colour.mjs, against the ratios
  *              build.js already states in prose, the duplicate chain in
  *              diagram-core.mjs, and the document paper lint.js measures
@@ -140,6 +161,12 @@ const GATES = [
   './id-namespace.mjs',
   './commands.mjs',
   './editor.mjs',
+  './skills.mjs',
+  './zoom-scope.mjs',
+  './cli.mjs',
+  './strip.mjs',
+  './engine-files.mjs',
+  './integrate.mjs',
 ];
 
 const filter = process.argv.slice(2).filter(a => !a.startsWith('-'));

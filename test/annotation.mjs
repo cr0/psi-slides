@@ -43,7 +43,7 @@ const geometry = (page) => page.evaluate(() => {
   const r = (e) => { const b = e.getBoundingClientRect(); return { x: b.left, y: b.top, w: b.width, h: b.height }; };
   const ta = el.querySelector('.annot-textarea');
   const qr = el.querySelector('.annot-qr');
-  const zoom = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--zoom')) || 1;
+  const zoom = parseFloat(getComputedStyle(el).getPropertyValue('--zoom')) || 1;
   return {
     box: r(el.querySelector('.annot-box')),
     ta: r(ta),
@@ -217,7 +217,10 @@ export async function run({ page, report, press, walkTo }) {
         qr: !!document.querySelector('.chunk.annot-visible .annot-qr svg'),
       };
     });
-    ok(c.box.join() === c.stage.join(), 'in the cockpit the layer is the stage', JSON.stringify(c));
+    // Within a pixel, not equal after rounding: the chunk stands a fraction
+    // of a pixel off the scaled stage's edge, and which way that rounds
+    // depends on the stage's scale - which the notes pane's height decides.
+    ok(c.box.every((v, i) => Math.abs(v - c.stage[i]) <= 1), 'in the cockpit the layer is the stage', JSON.stringify(c));
     ok(c.qr, 'and the code is drawn there too');
     ok(cockpit.errors.length === 0, 'no page errors in the cockpit', cockpit.errors.join(' | '));
   } finally {

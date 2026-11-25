@@ -53,7 +53,7 @@ export const CHUNK_STYLE_CLASSES = {
 // pulling it back up with the key takes every other figure in the deck with
 // it - so a keynote with one dense figure and one sparse one cannot fix
 // either. Per chunk it is a bounded set of steps rather than a free number,
-// because a class is a word: eleven of them, the key's own 0.6-1.6 range in
+// because a class is a word: fifteen of them, the key's own 0.6-2.0 range in
 // steps of 0.1, spelled as PER CENT so the class reads as a proportion and
 // carries no dot (`.figure-type-70` is `figure-type: 0.7`). Ten per cent is
 // the smallest step worth a slide - under it nothing in the room moves.
@@ -61,8 +61,27 @@ export const CHUNK_STYLE_CLASSES = {
 // Unlike the four above it, this one does not reach print: neither does the
 // key. A document sizes a figure with --dg-fig-size, which is a decision
 // about apparatus inside a column of prose and not about a room.
-export const FIGURE_TYPE_STEPS = [60, 70, 80, 90, 100, 110, 120, 130, 140, 150, 160];
+export const FIGURE_TYPE_STEPS = [60, 70, 80, 90, 100, 110, 120, 130, 140, 150, 160, 170, 180, 190, 200];
 for (const n of FIGURE_TYPE_STEPS) CHUNK_STYLE_CLASSES['figure-type-' + n] = ['figure-type', String(n)];
+
+// The fourth and fifth, and the two that answer one complaint between them:
+// a slide that is a heading and a short listing, with the listing at the body
+// mono size and half the frame empty under it. `style: {code-fit: N}` lets a
+// top-level listing grow, in steps, until the slide would no longer fit or N
+// times its own size is reached; `style: {spacing: even}` spreads the frame's
+// free height evenly above the heading, between it and the body, and under
+// the body. Two keys because they are two questions - a slide of prose and
+// a listing may well want the listing larger and the heading kept close, and
+// a slide with a short sentence and no code may want the room spread.
+//
+// The code-fit classes are the key's own range in tenths, spelled as per
+// cent for the reason the figure-type ones are; `.code-fit-100` is how one
+// chunk declines a deck-wide value. Neither key reaches print: both are
+// questions about a frame, which a page does not have.
+export const CODE_FIT_STEPS = [100, 110, 120, 130, 140, 150, 160, 170, 180, 190, 200];
+for (const n of CODE_FIT_STEPS) CHUNK_STYLE_CLASSES['code-fit-' + n] = ['code-fit', String(n)];
+CHUNK_STYLE_CLASSES['spacing-compact'] = ['spacing', 'compact'];
+CHUNK_STYLE_CLASSES['spacing-even'] = ['spacing', 'even'];
 
 export const CHUNK_SLOTS = {
   // The default is the caller's, not the table's: a chunk's width is
@@ -70,10 +89,18 @@ export const CHUNK_SLOTS = {
   // title/closing chunks refuse a width altogether. A table default of
   // `standard` would have reported an outline chunk as resolving to a width
   // it does not have.
-  width:  { default: null, words: ['narrow', 'standard', 'wide', 'full'] },
+  //
+  // `bleed` is the fifth word and the only one with a condition: the column
+  // is the slide frame itself, so it is legal only on a picture slide - a
+  // chunk whose heading is off the slide and whose on-screen body is one
+  // `::: draw`. The table cannot know that; build.js and lint.js refuse
+  // anything else as `bad-bleed` when the chunk closes.
+  width:  { default: null, words: ['narrow', 'standard', 'wide', 'full', 'bleed'] },
   wrap:   { default: null, words: ['wrap-balance', 'wrap-none'] },
   blocks: { default: null, words: ['blocks-left', 'blocks-center'] },
   'figure-type': { default: null, words: FIGURE_TYPE_STEPS.map(n => 'figure-type-' + n) },
+  'code-fit': { default: null, words: CODE_FIT_STEPS.map(n => 'code-fit-' + n) },
+  spacing: { default: null, words: ['spacing-compact', 'spacing-even'] },
   // `.bare` takes the heading off the slide and leaves it in the TOC, in
   // search and in the printed document; `.center` sets the prose on a centre
   // axis. Flags: a default with no spelling.
@@ -460,8 +487,12 @@ export function fenceCloses(open, line) {
 // renders what is inside as the comment's text, so a `~~~` there is no
 // fence – read as one, it swallowed every slide below it and the build
 // refused a deck that had built for a year (a draft commented out, code and
-// all). Only the fence is suspended: the comment's lines are not code, and
-// a `---` or a `:::` in one keeps the meaning it had before.
+// all). Nor is any other line in it structure: a `#` or `##` heading, a
+// `---`, a `:::` and a `> note:` inside a comment are the comment's text.
+// Read as structure, a heading in a commented-out draft opened a chunk, the
+// comment's `-->` landed in the next chunk's paragraph and was escaped to
+// `--&gt;`, and the browser's comment never closed: every later slide was
+// gone from all four views, with exit 0.
 export function htmlCommentOpens(line) {
   const s = String(line ?? '');
   if (!/^ {0,3}<!--/.test(s)) return false;
@@ -473,27 +504,33 @@ export function htmlCommentOpens(line) {
 // true from the opening line up to, not including, the closing one – the
 // shape every reader had with its boolean toggle. `openedAt` is the value
 // passed as the second argument when the open fence started, for a reader
-// that has to name an unclosed fence at the end of the file. `inComment` is
-// true on the lines of an HTML comment after its first, where no fence opens.
+// that has to name an unclosed fence at the end of the file.
+//
+// `commented` is true when the line just stepped belongs to a multi-line
+// HTML comment – its opening line, every line inside, and the line carrying
+// `-->` – and a reader that decides what a line is asks it beside `inside`:
+// such a line is body text and nothing else. `inComment` is true while a
+// comment is still open after the line, and `commentOpenedAt` says where it
+// opened, for the reader that refuses one left open at the end of the file.
 export function fenceTracker() {
   let open = null;
   let at = null;
   let comment = false;
+  let commentAt = null;
+  let commented = false;
   return {
     step(line, where) {
+      commented = false;
       if (open) {
         if (fenceCloses(open, line)) { open = null; at = null; return true; }
         return false;
       }
       if (comment) {
-        const t = String(line ?? '');
-        // A `#` or `##` heading opens a column or a slide whatever stands
-        // round it, and each body goes to marked on its own, so a comment
-        // left open ends there: marked never sees past it either.
-        if (/^#{1,2}\s/.test(t)) comment = false;
-        else { if (t.includes('-->')) comment = false; return false; }
+        commented = true;
+        if (String(line ?? '').includes('-->')) { comment = false; commentAt = null; }
+        return false;
       }
-      if (htmlCommentOpens(line)) { comment = true; return false; }
+      if (htmlCommentOpens(line)) { comment = true; commentAt = where ?? null; commented = true; return false; }
       const o = fenceOpener(line);
       if (!o) return false;
       open = o;
@@ -501,7 +538,9 @@ export function fenceTracker() {
       return true;
     },
     get inside() { return open !== null; },
+    get commented() { return commented; },
     get inComment() { return comment; },
+    get commentOpenedAt() { return commentAt; },
     get openedAt() { return at; },
     get marker() { return open ? open.ch.repeat(open.len) : null; },
   };
@@ -542,6 +581,24 @@ export function parseRevealMark(line) {
   }
   return { from: Number(tok), problems: [] };
 }
+
+// ── an id on a heading inside a chunk ────────────────────────────────
+// `### Requirements {#requirements}` - a subsection a cross-reference can
+// point at. Only `###` to `######`: `#` and `##` are the deck's structure and
+// carry their tails through parseTail. The id is the one token the brace
+// takes; anything else in it leaves the line as the words it was. The
+// documents give the heading the id; every view takes the brace off the
+// words. build.js (assertDistinctIds, the heading renderer) and lint.js
+// (duplicate-id, reserved-id) read it here, so the two agree about which
+// line names an id.
+const HEADING_ID_RE = /^ {0,3}(#{3,6})[ \t]+(.*?)[ \t]+\{#([A-Za-z][\w-]*)\}[ \t]*$/;
+export function headingIdOf(line) {
+  const m = HEADING_ID_RE.exec(String(line ?? ''));
+  return m ? { level: m[1].length, text: m[2], id: m[3] } : null;
+}
+// The same brace at the end of a heading's rendered words, for the
+// renderer, which is handed the inline HTML and not the source line.
+export const HEADING_ID_TAIL_RE = /[ \t]+\{#([A-Za-z][\w-]*)\}[ \t]*$/;
 
 export const AUTOPLAY_MIN = 200;
 export const AUTOPLAY_MAX = 60000;

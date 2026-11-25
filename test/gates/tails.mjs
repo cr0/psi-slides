@@ -80,6 +80,10 @@ export async function run({ report }) {
     ['heading', '.foo #a',          'unknown-class'],
     ['heading', '.wide .full #a',   'same-slot'],
     ['heading', '.wide .wide #a',   'same-slot'],
+    // `.bleed` is the fifth width, so it is one answer to the same question;
+    // what it is legal ON is the build's and the linter's to say (bad-bleed).
+    ['heading', '.bleed .wide #a',  'same-slot'],
+    ['heading', '.bare .bleed #a',  ''],
     ['heading', '.wrap-none .wrap-balance #a', 'same-slot'],
     ['heading', '#a #b',            'multiple-ids'],
     ['heading', '#psiINT-a',        'reserved-id'],
@@ -417,14 +421,30 @@ export async function run({ report }) {
     ok(fenceOpener('``') === null && fenceOpener('~~~') !== null, 'two characters are not a run');
     // A multi-line HTML comment (CommonMark HTML block type 2) holds no fence:
     // marked renders a ~~~ there as the comment's text, and the tracker read
-    // it as an opener that swallowed every slide below.
-    ok(walk(['<!-- draft:', '~~~python', 'print(1)', '-->', '```', 'x', '```']) === '....DID',
+    // it as an opener that swallowed every slide below. `commented` marks
+    // every line of one, opener and closer included (C below), because no
+    // line in it is structure either: a heading in a comment once opened a
+    // chunk, the comment's closer landed in the next chunk's paragraph as
+    // `--&gt;`, and the browser's comment never closed - every later slide
+    // gone from all four views.
+    const cwalk = (lines) => {
+      const f = fenceTracker();
+      return lines.map((l, i) => { const d = f.step(l, i); return d ? 'D' : f.inside ? 'I' : f.commented ? 'C' : '.'; }).join('');
+    };
+    ok(cwalk(['<!-- draft:', '~~~python', 'print(1)', '-->', '```', 'x', '```']) === 'CCCCDID',
        'a fence-looking line inside a multi-line comment is the comment\'s text');
-    ok(walk(['<!-- one line -->', '~~~', 'x', '~~~']) === '.DID', 'a comment closed on its own line holds nothing after it');
-    ok(walk(['```', '<!--', '```', '~~~', 'x', '~~~']) === 'DIDDID', 'a comment opener inside a fence is code, and opens nothing');
-    ok(walk(['    <!--', '~~~', '~~~']) === '.DD', 'four spaces of indent are not an HTML block');
-    ok(walk(['<!-- left open', '## free: B {#b}', '~~~', 'x', '~~~']) === '..DID',
-       'a comment left open ends at the next slide heading, where marked\'s body ends too');
+    ok(cwalk(['<!-- one line -->', '~~~', 'x', '~~~']) === '.DID', 'a comment closed on its own line holds nothing after it');
+    ok(cwalk(['```', '<!--', '```', '~~~', 'x', '~~~']) === 'DIDDID', 'a comment opener inside a fence is code, and opens nothing');
+    ok(cwalk(['    <!--', '~~~', '~~~']) === '.DD', 'four spaces of indent are not an HTML block');
+    ok(cwalk(['<!-- open', '## free: B {#b}', '---', '> note: n', ':::', 'x -->', '## free: C']) === 'CCCCCC.',
+       'a heading, a ---, a note and a ::: inside a comment are the comment\'s text, up to the line with -->');
+    {
+      const f = fenceTracker();
+      ['a', '<!-- left open', '## free: B {#b}', 'x'].forEach((l, i) => f.step(l, i + 1));
+      ok(f.inComment && f.commentOpenedAt === 2, 'a comment left open stays open, and says where it opened');
+      f.step('-->', 5);
+      ok(!f.inComment && f.commented, 'the closing line is the comment\'s, and nothing after it is');
+    }
 
     // Every reader goes through it: no hand-written fence regex is left in
     // either file's code. Comments are blanked first; a regex in a comment
@@ -456,16 +476,17 @@ export async function run({ report }) {
     // the -0.042em under `cover: display` among them - the one the whole
     // reset exists for.
     const flat = (t) => t.replace(/\$\{[^}]*\}/g, 'X').replace(/\/\*[\s\S]*?\*\//g, '');
-    const cut = (from, to) => {
-      const a = bsrc.search(from); const b = bsrc.indexOf(to, a);
-      return flat(bsrc.slice(a, b));
-    };
+    // The two sheets are runtime/print.css and runtime/audience.css
+    // (PRINT_CSS and AUDIENCE_CSS until they left build.js), read raw: their
+    // placeholders are values and selector lists, with no brace among them,
+    // and the generated blocks are comments.
     const sheets = {
-      print: cut(/const PRINT_CSS = `/, 'const AUDIENCE'),
-      // The poster divider's rules are a conditional sheet of their own
-      // (posterStyleTag), emitted into the live views like AUDIENCE_CSS.
-      live: cut(/const AUDIENCE_CSS = `/, '// \u2500\u2500 audience runtime JS')
-        + cut(/function posterStyleTag\(/, '</style>`;'),
+      print: flat(fs.readFileSync(path.join(ROOT, 'runtime/print.css'), 'utf8')),
+      // FORK: the poster divider's rules are a conditional sheet of their own
+      // (posterStyleTag in build.js), emitted into the live views beside audience.css.
+      live: flat(fs.readFileSync(path.join(ROOT, 'runtime/audience.css'), 'utf8'))
+        + flat(bsrc.slice(bsrc.indexOf('function posterStyleTag('),
+          bsrc.indexOf('</style>`;', bsrc.indexOf('function posterStyleTag(')))),
     };
     const declared = {};
     const trackAt = bsrc.indexOf('const DISPLAY_TRACK = {');

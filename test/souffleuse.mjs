@@ -43,6 +43,8 @@ import { ROOT } from './harness.mjs';
 export const name = 'souffleuse · the live prompter, cockpit to sidecar to strip';
 export const lecture = 'tutorial';   // built for other specs already; unused here
 export const view = 'audience';
+// Run alone, after the parallel batch (test/run.mjs): two engines of its own (--watch --serve) and a fake model server on loopback, timed against the wall clock.
+export const serial = true;
 
 // Seven slides, ids that say what they are for, one note whose first line
 // opens with a mark so the drift has a real reference - `@0:00` on a second
@@ -214,8 +216,13 @@ function installFakeStt() {
     available: () => FakeSpeechRecognition.available(),
     // The cockpit's clock, moved rather than waited out. `tStart` is the
     // origin souffClock() measures from, so pushing it back is exactly a
-    // talk that has been running that much longer.
-    advance(seconds) { tStart -= seconds * 1000; return elapsedSeconds(); },
+    // talk that has been running that much longer. A clock that has not
+    // started (Infinity, until the first press) is started here first.
+    advance(seconds) {
+      if (!isFinite(tStart)) tStart = Date.now();
+      tStart -= seconds * 1000;
+      return elapsedSeconds();
+    },
     final(text, seconds) {
       if (seconds) window.__stt.advance(seconds);
       return fire(text, true);
@@ -404,9 +411,9 @@ export async function run({ page, report }) {
     // ── and a cockpit built without the flag carries no prompter ────
     // Not this cockpit: an ordinary one, built from the same source in a
     // directory of its own so the watcher's files are not overwritten under
-    // the open page. SOUFFLEUSE_CSS and SOUFFLEUSE_JS are spliced only when
-    // the flag is set, the way editorPayload is - the runtime and its
-    // stylesheet used to ride in every speaker.html ever built.
+    // the open page. runtime/souffleuse.css and runtime/souffleuse.js are
+    // spliced only when the flag is set, the way editorPayload is - the
+    // runtime and its stylesheet used to ride in every speaker.html ever built.
     const plainDir = fs.mkdtempSync(path.join(os.tmpdir(), 'psi-souff-plain-'));
     fs.writeFileSync(path.join(plainDir, 'source.md'), SOURCE);
     const plainBuild = spawnSync(process.execPath,
@@ -527,6 +534,24 @@ export async function run({ page, report }) {
        'the switch says which language it is listening in, and where', sw.title);
     ok((await until(() => logLines(dir).some((l) => l.type === 'session' && l.via === 'hello'), 5000)) !== null,
        'the sidecar logged a session opened by the hello');
+
+    // ── the first press starts the clock, and the sidecar hears it ──
+    // The cockpit's clock waits at 0:00 until the first forward or back
+    // press, while the sidecar carries its own reading on with the wall
+    // clock. The press that starts it says so (clockStart on a move), and the
+    // sidecar writes the `clock` line the debrief reads as the talk beginning
+    // - here a back press on the first slide, which moves nothing else.
+    ok(await page.evaluate(() => !isFinite(tStart)
+       && document.getElementById('psiINT-clock-box').classList.contains('waiting')),
+       'with the prompter on and no press yet, the clock is still waiting');
+    await page.keyboard.press('ArrowLeft');
+    const started = await until(() => logLines(dir).find(
+      (l) => l.type === 'clock' && /clock started/.test(String(l.why))), 5000);
+    ok(!!started && await page.evaluate(() => isFinite(tStart) && state.activeIdx === 0),
+       'a back press on the first slide starts it, and the sidecar logs a clock line saying so',
+       JSON.stringify(started));
+    ok(!logLines(dir).some((l) => l.type === 'clock-set'),
+       'which is the talk beginning, not a clock the speaker set');
 
     // ── the opening minute shows what it hears, unasked ─────────────
     // For the first minute the prompter cannot say anything at all, and that
@@ -826,6 +851,46 @@ export async function run({ page, report }) {
     await page.keyboard.press('Escape');
     await page.waitForTimeout(500);
 
+    // ── the clock, moved by the speaker ─────────────────────────────
+    // A minute forward (>) and a minute back (<) are not a restart: the talk
+    // goes on and only its reading changed. The cockpit says so on a move
+    // (clockDelta), and the sidecar moves everything it has stamped by that
+    // much and writes a line of a type of its own - a `clock` line is read
+    // by the debrief as the talk beginning, and this is not that. The stamp
+    // of the switch-on moves with the clock in both places, so the opening
+    // quiet is neither owed again nor skipped.
+    {
+      const kept = () => page.evaluate(() => ({
+        origin: Number(sessionStorage.getItem('psi-slides:souffleuse-clock')),
+        onAt: Number(sessionStorage.getItem('psi-slides:souffleuse-onat')),
+        tStart, elapsed: elapsedSeconds(),
+      }));
+      const sets = () => logLines(dir).filter((l) => l.type === 'clock-set');
+      const restarts = logLines(dir).filter((l) => l.type === 'clock').length;
+      const k0 = await kept();
+      await page.keyboard.press('>');
+      const fwd = await until(() => (sets().length === 1 ? sets()[0] : null), 5000);
+      ok(!!fwd && Math.abs(fwd.delta - 60) <= 1 && Math.abs((fwd.now - fwd.was) - 60) <= 2
+         && /speaker set the clock/.test(fwd.why),
+         'a minute forward reaches the sidecar as a clock the speaker set, by sixty seconds', JSON.stringify(fwd));
+      const k1 = await kept();
+      ok(k1.origin === k1.tStart && Math.abs((k0.tStart - k1.tStart) - 60000) < 5,
+         'the origin kept for a reload is the moved one', JSON.stringify({ k0, k1 }));
+      ok(Math.abs((k1.onAt - k0.onAt) - 60) < 0.05,
+         'and the moment the switch was thrown moved with it, so the opening quiet is not shortened',
+         JSON.stringify({ was: k0.onAt, now: k1.onAt }));
+      await page.keyboard.press('<');
+      const back = await until(() => (sets().length === 2 ? sets()[1] : null), 5000);
+      ok(!!back && Math.abs(back.delta + 60) <= 1,
+         'a minute back is the same line with the other sign – inside no tolerance, because it was said',
+         JSON.stringify(back));
+      ok(logLines(dir).filter((l) => l.type === 'clock').length === restarts,
+         'and neither of them was read as a restart', JSON.stringify(logLines(dir).filter((l) => l.type === 'clock')));
+      const k2 = await kept();
+      ok(Math.abs(k2.tStart - k0.tStart) < 5 && Math.abs(k2.onAt - k0.onAt) < 0.05,
+         'forward and back again is where the clock was', JSON.stringify({ k0, k2 }));
+    }
+
     // ── the tempo, which no transcript carries ──────────────────────
     // The model receives text, and speaking rate, hesitation and silence are
     // simply absent from text: "notice that I am speaking too fast" is
@@ -1123,6 +1188,16 @@ export async function run({ page, report }) {
     aud.on('pageerror', (e) => errs.push('audience: ' + e));
     await aud.goto(serving.url + '/audience.html', { waitUntil: 'load' });
     await aud.waitForTimeout(500);
+    // A projection opened by hand cannot reach the cockpit already running,
+    // and its first S says so rather than opening a second one
+    // (cockpitElsewhere); the second S opens one anyway, which is the case
+    // this section is about.
+    const pagesBefore = aud.context().pages().length;
+    await aud.keyboard.press('s');
+    await aud.waitForTimeout(400);
+    ok(aud.context().pages().length === pagesBefore
+       && /cockpit is open/.test(await aud.evaluate(() => document.getElementById('psiINT-mode-badge').textContent)),
+       'the first S in a projection opened by hand names the running cockpit and opens none');
     const [spk] = await Promise.all([aud.context().waitForEvent('page'), aud.keyboard.press('s')]);
     extra.push(spk);
     spk.on('pageerror', (e) => errs.push('cockpit: ' + e));
@@ -1153,7 +1228,7 @@ export async function run({ page, report }) {
 
     // ── and a second cockpit takes the prompter, out loud ───────────
     // The sidecar whispers to the socket of the last hello, so opening a
-    // second cockpit - which is one stray `S` in the projection away - takes
+    // second cockpit - two presses of S in a projection opened by hand - takes
     // the hints over. It used to do that in silence: the first window kept its
     // switch pressed and its microphone open for the rest of the talk, sending
     // a transcript nothing would answer. It is told, with the reason.
@@ -1184,7 +1259,7 @@ export async function run({ page, report }) {
     ok(!!watchPort && !!nonce, 'the cockpit carries the socket and its nonce', String(watchPort));
     for (const doc of ['print.html', 'print-notes.html']) {
       const text = fs.readFileSync(path.join(dir, doc), 'utf8');
-      ok(!text.includes(nonce) && !text.includes('psiWatch') && text.includes('ws://127.0.0.1:' + watchPort),
+      ok(!text.includes(nonce) && !text.includes('window.psiWatch =') && !text.includes('.send(') && text.includes('ws://127.0.0.1:' + watchPort),
          `${doc} reloads over the socket and carries neither the nonce nor anything that sends`);
     }
     const handshake = (origin) => new Promise((resolve) => {

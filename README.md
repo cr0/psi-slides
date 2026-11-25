@@ -61,7 +61,7 @@ built by CI and are experimental, so a report of what breaks is welcome.
 `desktop/README.md` has the details.
 
 **The command line** is the other way, and it is what CI and this repository
-use. It requires Node 22 or newer. Nothing else: no LaTeX, no Pandoc, no
+use. It requires Node 22.23.4 or newer. Nothing else: no LaTeX, no Pandoc, no
 server, nothing installed globally.
 
 ```bash
@@ -99,7 +99,7 @@ All four come from one `source.md` and are written next to it.
 | --- | --- |
 | `audience.html` | The projection. One chunk on the stage, camera pans between them, collapse on by default. |
 | `speaker.html` | The cockpit. Opens from the audience view with `S`; the two windows then keep each other in step directly, with no server in between. |
-| `print.html` | A reading document with a cover and a table of contents. All reveals shown, all expansions inlined. |
+| `print.html` | A reading document with a cover and a table of contents. All reveals shown, all expansions inlined. A `kind: document` source builds this view alone. |
 | `print-notes.html` | The same document with `> note:` blocks folded in under their chunk. |
 
 Each is a single file. Mail one to a colleague as an attachment and it works.
@@ -180,12 +180,16 @@ Eleven optional frontmatter keys pin how a lecture opens – `font`, `theme`, `c
 
 **Self-test questions** go into the two documents and nowhere else. A `::: pulse` block under a chunk holds a question, one line of `---` and the answer; `print.html` and `print-notes.html` show the question with the answer folded behind a button, and the projection and the cockpit leave it out. The widget is [Pulse](https://pulse.psi.uni-bamberg.de), inlined into a document only when that document asks something. It sends nothing until the reader signs in with an email address; after that, their answers are kept in their account and the questions come back by mail at growing intervals. Printed on paper, each answer stands under its question. The tutorial has a part on it, and its `print.html` carries a few of them.
 
+**A document instead of a lecture.** `kind: document` in the frontmatter is for prose that is read and never projected – a course syllabus was the first. The build then writes `print.html` alone (and `print.pdf` with `--print-pdf`); a flag that needs a projection, a cockpit or the notes view is refused by name. The parts are numbered 1, 2, … and their chunks 1.1, 1.2, … in the headings, the printed contents and the reader's sidebar, so the source carries no numbers; the slide number and the type word over a chunk are gone, and the title opens the first page instead of standing on a cover sheet. A `::: marginalia` sits in the right margin beside the paragraph written after it, Tufte style, on a wide screen and on paper, and falls back to an indented aside on a phone; a chunk may carry several. `### Heading {#id}` gives a subsection an anchor for `[text](#id)`, and the linter stops counting a chunk's words against a slide's budget. A lecture's handouts set their `::: marginalia` and `::: footnote` in the margin the same way; `style: {print-marginalia: inline}` keeps them in the column. The masthead carries `info:` (a version line, the university) quietly under the presenter.
+
+**Both documents follow a dark screen.** `print.html` and `print-notes.html` – a lecture's script as much as a document – are dark on a screen whose system is dark, and the contents sidebar has two switches for the reader: the page light, dark or as the system has it, and the text in the serif or the sans. Both are remembered in the reader's browser. Printing and the PDF always get the author's light page.
+
 Two kinds of note are easy to confuse. A **note** (`> note:`) is yours, written in advance, shown in the cockpit and in the handout. An **annotation** (`N` during a talk) is typed live and the room sees it: while you type it fills the frame at a size the room can read, a single word large and centred, several lines as a block, an address with a QR code above it; `Esc` leaves it as a margin note. `Shift-E` plus `--integrate-annotations` writes annotations back into `source.md` as permanent text.
 
 ## Writing lectures with an LLM assistant
 
 A lecture source is a good thing to hand a language model. It is plain
-Markdown with a small, closed grammar: eleven types, four widths, sixteen `:::`
+Markdown with a small, closed grammar: eleven types, five widths, sixteen `:::`
 directives, one reveal separator. There is nothing to guess at and no binary
 format in the way, so a model that has been shown the rules produces sources
 that build and lint on the first pass. Diffs stay reviewable, because the unit
@@ -204,12 +208,21 @@ bold discipline, and typography. Claude Code picks it up automatically inside
 this repository or a content repo that has a copy; for any other assistant,
 paste the two files into the context.
 
+Outside this repository, the six skills in `.claude/skills/` are downloads on
+the project site, as one archive or one per skill, with the files they refer to
+linked or bundled. They use the open [Agent Skills](https://agentskills.io)
+format, which Claude Code, claude.ai, Codex, Gemini CLI and
+[other tools](https://agentskills.io/clients) read; a tool without skill
+support can be given a `SKILL.md` as instructions like any other text. The page
+gives the steps for Claude Code and claude.ai as two examples:
+[Writing with an AI assistant](https://uba-psi.github.io/psi-slides/getting-started.html#skills).
+
 If you would rather not use the skill, the minimum useful set is:
 
 - [`lectures/tutorial/source.md`](lectures/tutorial/source.md) – the canonical
   reference for the basics; with `lectures/diagrams/` and `lectures/decoration/`
   it shows every directive in real use.
-- [`CLAUDE.md`](CLAUDE.md) – the conventions, the parsing contract, and the
+- [`CLAUDE.md`](https://github.com/UBA-PSI/psi-slides/blob/main/CLAUDE.md) – the conventions, the parsing contract, and the
   things that are easy to get wrong.
 - `node lint.js <source.md>` after every edit. It catches unknown types and
   widths, missing or duplicate IDs, unclosed directives, over-budget chunks
@@ -239,7 +252,7 @@ it.
 - **You want slide transitions, or motion for its own sake.** A slide change is a pan, a cut or a fade (`transition:`), and nothing more elaborate is planned. The other motion is three mechanisms, all of them on the same key and all of them inside one slide: reveal segments uncover blocks of text in place; a `::: draw` block can be stepped, so elements appear, disappear, move, and the arrows between them re-route as they go; and a `::: backdrop` can open or close its window over the slide, which is how a title is revealed in the paper a photograph gives up.
 - **You want the cockpit on a tablet and the slides on the projector.** The design rules it out: the cockpit is a window the audience view opened, and the two talk to each other as parent and popup, which means same machine, same browser, same profile. Syncing over a network is deferred, not planned.
 - **You need more than KaTeX covers.** `$inline$` and `$$display$$` work and render at build time, but that is KaTeX, not LaTeX: no equation numbering or `\ref`, no `mhchem`, no TikZ. If your lecture is a mathematics lecture, check [KaTeX's supported functions](https://katex.org/docs/supported.html) before committing.
-- **You need polls, quizzes, or any audience interaction during the talk.** Named and deferred in `PRD.md`. What exists is `::: pulse`, a question in the two documents that a reader answers afterwards; the projection carries none.
+- **You need polls, quizzes, or any audience interaction during the talk.** Named and deferred in [`PRD.md`](https://github.com/UBA-PSI/psi-slides/blob/main/PRD.md). What exists is `::: pulse`, a question in the two documents that a reader answers afterwards; the projection carries none.
 - **Your room's browser is old or locked down.** See [Requirements](#requirements) – the stylesheets use modern CSS with no fallbacks.
 - **You want a dependable dependency.** One `build.js` of over thirty-two thousand lines, one maintainer, and a test suite of fast checks without a browser plus a browser suite for what only a built page can break. The source format is stable within a major version; nothing behind it is promised. It is used in earnest, but it is used by the person who wrote it.
 - **Nobody is going to speak.** If the artefact is a document that has to carry itself – a retrospective, a project report, something you send to the people who could not attend – then the cockpit and the collapse mechanism are machinery you will not use. That is the sibling project, [**psi-briefing**](https://github.com/UBA-PSI/psi-briefing): text-dense 16:9 slides in one HTML file that carries everything it needs, written as Markdown and laid out by inference from the shape of the content. The line between the two is whether anyone is talking.
@@ -252,7 +265,7 @@ What is different here is the combination: one text rendered at two densities, a
 
 ## Requirements
 
-- **Node 22+** to build. Nothing at read time: each output carries everything it needs and opens from `file://`.
+- **Node 22.23.4+** to build. Nothing at read time: each output carries everything it needs and opens from `file://`.
 - **A current browser** to read. The stylesheets use `oklch()` colours, `:has()`, and `text-wrap: balance` with no fallbacks, which puts the floor at roughly **Chrome/Edge 114, Firefox 121, Safari 17.5**. Lectures with inline-styled SVG assets additionally need `@scope`: Chrome/Edge 118, Safari 17.4, Firefox 146. Development and real use are in Chrome; other browsers are untested rather than unsupported.
 - **A Chromium**, but only if you use `--slides-pdf`, `--print-pdf` or `--print-notes-pdf`. `playwright-core` is an optional dependency, so `npm install` normally provides one; `$PSI_CHROME`, the Playwright cache and a system Google Chrome are searched in that order. Nothing else in the build needs a browser, and the PDF export is the only thing that stops working without one. The desktop builder needs none of this: it prints with its own Chromium.
 - **`cwebp` or `magick`** on `PATH` for WebP. `--optimize-images` needs one and refuses without it; the default build uses one to transcode an inlined PNG or JPEG and, without one, inlines the original bytes and says so. macOS `sips` cannot write WebP, so there is no zero-install fallback.
@@ -336,23 +349,37 @@ Everything below is off unless a deck writes it. Details live in the skills (`.c
 | [`docs/artifact/`](docs/artifact/) | The figure language, published on the project site as `figures.html`: first the case for it, then the manual from nothing: a figure built a line at a time, then beats, then every class and statement, fifteen design rules and a gallery. Every drawing on it is compiled by the build rather than redrawn. |
 | [`editor.md`](editor.md) | Design and build log for the experimental graphical editor: what it edits, what it refuses to edit, and why. |
 | [`docs/comparison.md`](docs/comparison.md) | Beamer, reveal.js, Quarto, Marp, Slidev, PowerPoint and friends, compared in both directions. |
-| [`PRD.md`](PRD.md) | Design rationale. Why four views, why this type set, why collapse has two mechanisms and not four. |
+| [`PRD.md`](https://github.com/UBA-PSI/psi-slides/blob/main/PRD.md) | The original specification and the design rationale: why four views, why this type set, why collapse has two mechanisms and not four. Written before 1.0.0 and not kept current. |
 | [`speaker.md`](speaker.md) | The cockpit spec and the `postMessage` sync protocol – which fields travel, which stay local. |
-| [`CHANGELOG.md`](CHANGELOG.md) | What is in each release, and what the known limits are. |
+| [`CHANGELOG.md`](https://github.com/UBA-PSI/psi-slides/blob/main/CHANGELOG.md) | What is in each release, and what the known limits are. |
 | [`CONTRIBUTING.md`](CONTRIBUTING.md) | What is useful to send, and what to read before touching the code. |
-| [`HANDOFF.md`](HANDOFF.md) | Build diary, slice by slice, including the decisions deliberately not taken. German. |
-| [`CLAUDE.md`](CLAUDE.md) | Repo conventions and a map of `build.js`. Useful to any contributor, not just to Claude. |
+| [`HANDOFF.md`](https://github.com/UBA-PSI/psi-slides/blob/main/HANDOFF.md) | Build diary, slice by slice, including the decisions deliberately not taken. German. |
+| [`CLAUDE.md`](https://github.com/UBA-PSI/psi-slides/blob/main/CLAUDE.md) | Repo conventions and a map of `build.js`. Useful to any contributor, not just to Claude. |
 | [`.claude/skills/psi-slides-authoring/`](.claude/skills/psi-slides-authoring/SKILL.md) | The authoring contract in one artefact, for handing to an LLM assistant. |
+
+**Which document is authoritative.** For the source format, the
+`psi-slides-authoring` skill and the three tracked lectures (`tutorial`,
+`diagrams`, `decoration`); for the engine's internals, `CLAUDE.md`, which a
+gate holds against the command line. `PRD.md` and `HANDOFF.md` record how
+decisions were made and are not kept current: where one of them disagrees
+with the code, the code wins. `CHANGELOG.md`, `CLAUDE.md`, `HANDOFF.md`,
+`PRD.md` and the open plans are left out of the release archive and live in
+the repository.
 
 **The diagram editor is experimental**: automated tests cover it extensively, but broad human testing has not happened yet. The same goes for the `editor:` frontmatter key, which decides whether the live views carry the editor at all.
 
 ## Command reference
 
 ```bash
+node build.js --help                         # every flag, grouped (also -h)
 node build.js <source.md>                    # build all four views
+node build.js lectures/my-lecture            # …or name the folder that holds it
+node build.js <source.md> --present          # give or rehearse the talk: watch, serve, open the cockpit
 node build.js <source.md> --watch            # live reload
 node build.js <source.md> --serve            # serve over http on loopback
+node build.js <source.md> --serve --port 8080   # on a fixed port (default: the lecture's own)
 node build.js <source.md> --watch --serve    # both
+node build.js <source.md> --watch --serve --open   # …and open the cockpit in a browser
 node build.js <source.md> --audience-only    # also --print-only, --print-notes-only, --speaker-only
 node build.js --new <slug> [--into <dir>]    # scaffold a lecture (default: lectures/)
 
@@ -381,6 +408,10 @@ node build.js <source.md> --watch --prompter --prompter-dry-run
 node build.js <source.md> --prompter-replay prompter-DATE.jsonl
                                              # read a finished run's log back: what the model
                                              #   proposed, what today's rules would let through
+node build.js <source.md> --prompter-debrief # the last talk read back: the clock, the time table
+                                             #   against the @mm:ss marks, what was whispered
+node build.js <source.md> --prompter-debrief --transcript
+                                             # …or only the spoken words, slide by slide
 
 node build.js <source.md> --squint           # write what the projection paints to squint.txt
 node build.js <source.md> --check-fit        # report any slide that fits the frame and sits outside it
@@ -389,17 +420,19 @@ node lint.js lectures/                       # all lectures
 node lint.js lectures/ --strict              # warnings exit 2
 ```
 
+A flag `build.js` does not know is refused with the nearest one it does (`--wacth` – did you mean `--watch`?), and so is a flag that would change nothing where it stands, such as `--port` without `--serve` or `--check-fit` together with `--watch`.
+
 The linter checks unknown types and widths, duplicate or missing chunk IDs, unclosed `:::` directives and unclosed `$$` math, per-type word budgets, duplicate explicit-slide blocks, assets over the inline cap, reveal overuse, orphan columns, and redundant figure captions. A source file can silence a warning with `<!-- linter: ignore reveal-overuse, density -->`; an error cannot be silenced.
 
-**The live prompter (`--prompter`) is off unless you switch it on.** Run the lecture with `node build.js <source.md> --watch --prompter` and the cockpit listens while you talk. When something needs saying, it shows a short hint on a strip across the bottom of its copy of the slide: you are behind time, a point stays abstract although your slides have an example for it, what you just said contradicts your own slide, you are speaking too fast, or your notes planned something on this slide that you have walked past. It can also add a cue card to a slide still to come, the last slide included, when you said something in passing that is worth saying again there. (The cockpit's `K` mode shows your speaker notes as cue cards; in the ordinary layout the added card appears on the strip when you reach that slide.) A transcript carries no speaking rate, hesitation or silence, so psi-slides counts words a minute, filler sounds and the longest pause itself and hands the model the figures. Chrome's speech recognition often drops filler sounds, so a count of zero proves nothing.
+**The live prompter (`--prompter`) is off unless you switch it on.** Run the lecture with `node build.js <source.md> --watch --prompter` – or `--present`, which starts the prompter when the lecture has a `prompter:` block and opens the cockpit in Chrome – and the cockpit listens while you talk. When something needs saying, it shows a short hint on a strip across the bottom of its copy of the slide: you are behind time, a point stays abstract although your slides have an example for it, what you just said contradicts your own slide, you are speaking too fast, or your notes planned something on this slide that you have walked past. It can also add a cue card to a slide still to come, the last slide included, when you said something in passing that is worth saying again there. (The cockpit's `K` mode shows your speaker notes as cue cards; in the ordinary layout the added card appears on the strip when you reach that slide.) A transcript carries no speaking rate, hesitation or silence, so psi-slides counts words a minute, filler sounds and the longest pause itself and hands the model the figures. Chrome's speech recognition often drops filler sounds, so a count of zero proves nothing.
 
 `Shift`-`S` in the cockpit switches the prompter on and off, and nothing listens until you press it. For the first minute a faint line under the strip shows the words the speech recognition picks up, so you can see that it works. After that the same line says when the prompter last asked the model, so you can tell a prompter with nothing to say from one that has stopped.
 
-**The prompter needs an internet connection and an OpenRouter account, and its calls cost money.** It also needs Chrome, because the listening is Chrome's own speech recognition (the Web Speech API), and `--watch`, which keeps `node build.js` running: the cockpit hands what it hears to that running program, and the program asks a language model through openrouter.ai. You create an API key in your OpenRouter account and put it in the environment variable `OPENROUTER_API_KEY` before the talk; each call is charged to that account. What a talk costs depends on the model and on how often the prompter asks. For a sense of scale: one keynote, together with every rehearsal and test run before it, came to about one US dollar with the default model, Claude Sonnet 5. The prompter makes at most 360 calls an hour unless `calls-per-hour` in the `prompter:` block sets a lower limit. Without the key the prompter starts switched off and only writes down what it heard.
+**The prompter needs an internet connection and an OpenRouter account, and its calls cost money.** It also needs Chrome, because the listening is Chrome's own speech recognition (the Web Speech API), and `--watch`, which keeps `node build.js` running: the cockpit hands what it hears to that running program, and the program asks a language model through openrouter.ai. You create an API key in your OpenRouter account and put it in the file `~/.config/psi-slides/openrouter.key`, readable by you alone (`chmod 600`), or in the environment variable `OPENROUTER_API_KEY`, which wins when both are there; each call is charged to that account. No `.env` file is read, so that a lecture someone sends you cannot redirect what the prompter sends. What a talk costs depends on the model and on how often the prompter asks. For a sense of scale: one keynote, together with every rehearsal and test run before it, came to about one US dollar with the default model, Claude Sonnet 5. The prompter makes at most 360 calls an hour unless `calls-per-hour` in the `prompter:` block sets a lower limit. Without a key the prompter runs as a dry run: it listens and writes down what it heard, calls no model, and the start says where the key goes.
 
-**The prompter sends text to openrouter.ai:** the transcript and the lecture's text, speaker notes included. From there it goes to the company that runs the model. The prompter sends no audio. The speech recognition is Chrome's, though, and Chrome sends the audio to Google unless it can run the recognition on your own device; the cockpit says which of the two you are getting. None of this appears on the projection or is written back into `source.md`. `node build.js` reads the key from the environment and never writes it into the HTML files. To try the prompter without calling a model, add `--prompter-dry-run`: it does everything except that call and needs no key, and with recognition on the device, nothing leaves your computer at all. A run makes at most `calls-per-hour` calls in any hour (360 unless the `prompter:` block at the top of `source.md` says otherwise). You pay for the model named in `prompter: {model: …}`, so check its price before you rehearse with an unfamiliar one.
+**The prompter sends text to openrouter.ai:** the transcript and the lecture's text, speaker notes included. From there it goes to the company that runs the model. The prompter sends no audio. The speech recognition is Chrome's, though, and Chrome sends the audio to Google unless it can run the recognition on your own device; the cockpit says which of the two you are getting. None of this appears on the projection or is written back into `source.md`. `node build.js` reads the key from the environment or from that file and never writes it into the HTML files. To try the prompter without calling a model, add `--prompter-dry-run`: it does everything except that call and needs no key, and with recognition on the device, nothing leaves your computer at all. A run makes at most `calls-per-hour` calls in any hour (360 unless the `prompter:` block at the top of `source.md` says otherwise). You pay for the model named in `prompter: {model: …}`, so check its price before you rehearse with an unfamiliar one.
 
-**Each run writes a log beside `source.md`** (`prompter-<date>.jsonl`): what it heard, which hints it showed, and what it wanted to say but its rules stopped, with the rule that stopped it. `--prompter-replay` reads a log back and prints, answer by answer, what the model proposed and what today's rules would do with it. Beside the log, `prompter-<hash>.prompt.txt` holds the lecture's text exactly as the model got it. The log holds your spoken words verbatim. This repository's `.gitignore` covers both files; a lecture kept in a repository of its own needs `prompter-*.jsonl` and `prompter-*.prompt.txt` in its own `.gitignore`. `node build.js` prints the log's full path each time it starts.
+**Each run writes a log beside `source.md`** (`prompter-<date>.jsonl`): what it heard, which hints it showed, and what it wanted to say but its rules stopped, with the rule that stopped it. `--prompter-debrief` reads the newest log that is not a dry run back for you: when the clock started, how the talk kept to the `@mm:ss` marks in your notes, what the prompter whispered and what its rules held back; `--transcript` prints only your spoken words, slide by slide. `--prompter-replay` prints, answer by answer, what the model proposed and what today's rules would do with it. Beside the log, `prompter-<hash>.prompt.txt` holds the lecture's text exactly as the model got it. The log holds your spoken words verbatim. This repository's `.gitignore` covers both files; a lecture kept in a repository of its own needs `prompter-*.jsonl` and `prompter-*.prompt.txt` in its own `.gitignore`. `node build.js` prints the log's path when it starts and again on Ctrl-C.
 
 **The microphone hears the whole room.** Questions and remarks from the audience are transcribed and sent to the model like your own words. Tell the audience before the talk that the prompter is listening, and switch it off with `Shift`-`S` when someone from the room speaks, for example during questions. Whether you may use it in your setting is for you to check: data protection law (in the EU the GDPR) and the personal rights of the people in the room cover their words too.
 
@@ -416,7 +449,7 @@ Press `?` in either live view for the full on-screen reference. The ones you nee
 - `O` overview (the letter, not zero – zero resets the zoom), `T` table of contents, `/` search from anywhere – a hit list of every slide that mentions the word.
 - `C` collapse, `F` font, `A` accent theme, `+` `-` `0` zoom.
 - `#` auto-fit, in three: off, shrink a slide too big for the frame, size every slide to the screen. `B` blanks the projection – the speaker window keeps working so you can change slide while the room sees black.
-- `D` puts a live demo on the projection: a window or a screen of this machine, picked in the speaker window, shown to the room until `D` again. Serve the lecture with `--serve` and the picture crosses without an encoder; from a double-clicked file it goes through a loopback WebRTC connection. **The very first capture on a Mac does not work** – macOS asks for screen-recording rights for the browser, and that first attempt is refused or shows an empty picture that ends by itself. Allow it, press `D` again, and it works from then on; try it once before the talk.
+- `D` puts a live demo on the projection: a window or a screen of this machine, picked in the speaker window and shown to the room. `D` again pauses it and the room is back on the slides; `D` once more shows the same window again without asking, as long as it is still open. `Shift`-`D` picks another window, and “End the live demo” in the `?` palette stops the capture; the `DEMO` badge in the speaker window carries both as buttons. Serve the lecture with `--serve` and the picture crosses without an encoder; from a double-clicked file it goes through a loopback WebRTC connection. **The very first capture on a Mac does not work** – macOS asks for screen-recording rights for the browser, and that first attempt is refused or shows an empty picture that ends by itself. Allow it, press `D` again, and it works from then on; try it once before the talk.
 - `Shift`-`S` in the speaker window switches the live prompter on and off, when the lecture runs with `--watch --prompter`. The `◌ prompter` button in the footer does the same, and `Shift`-clicking it shows the last ten hints and cards. `Esc` removes the hint currently on the strip.
 - `S` open the speaker window, `P` open the print view.
 - **On a touchscreen** both live views show a small rail along the bottom: forward, back, overview and zoom, with `C`, `F`, `A`, `#`, search and text selection behind the `⋯` button. It appears only on a device with no fine pointer, so an iPad with a keyboard attached does not see it.
@@ -424,7 +457,7 @@ Press `?` in either live view for the full on-screen reference. The ones you nee
 
 ## What is stable and what is not
 
-The **source format is the interface**: a change that stops an existing `source.md` from building the same way is a major version. 2.0.0 is one: a lecture written for 1.0.0 may need an edit, and the [changelog](CHANGELOG.md)'s Breaking list says which. That is a promise about the format, not about the internals – `build.js` is one file and its insides are rearranged whenever it helps. Two consequences worth knowing:
+The **source format is the interface**: a change that stops an existing `source.md` from building the same way is a major version. 2.0.0 is one: a lecture written for 1.0.0 may need an edit, and the [changelog](https://github.com/UBA-PSI/psi-slides/blob/main/CHANGELOG.md)'s Breaking list says which. That is a promise about the format, not about the internals – `build.js` is one file and its insides are rearranged whenever it helps. Two consequences worth knowing:
 
 - **`{#id}` attributes are frozen once authored.** They anchor cross-references, TOC entries, sync snapshots, and `localStorage`. Renaming a heading is free; renumbering an ID is not.
 - **Generated HTML is disposable.** Rebuild it, do not commit it. The only tracked outputs are the three reference lectures – `lectures/tutorial/`, `lectures/diagrams/` and `lectures/decoration/` – so the tour and the two construct references can be browsed straight from the repository. Rebuild those with `npm run build:tracked`, which skips the WebP step so the bytes do not depend on the encoder installed.

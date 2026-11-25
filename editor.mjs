@@ -10,10 +10,9 @@
 // drift, no export step that flattens relations into numbers, and no file the
 // editor owns. Everything it produces is a block a human could have typed.
 //
-// Shipped as text, like AUDIENCE_JS – but read from disk rather than embedded
-// in a template literal, which is why a backtick in here is safe and a
-// backtick in AUDIENCE_JS is a parse error. Same for the regexes: `\s` means
-// what it says here.
+// Shipped as text and read from disk, as the files in runtime/ are – never
+// embedded in a template literal, so a backtick in here is safe and `\s` in a
+// regex means what it says.
 //
 // Naming: everything is `dge*`. `dg*` is the compiler and is taken.
 //
@@ -33,6 +32,40 @@ const DGE_WARNINGS = [];
 const DGE_ID_SLOT = '\u0000ID\u0000';
 const DGE_GEO_SLOT = '\u0000GEO\u0000';
 const DGE_ALT_SLOT = '\u0000ALT\u0000';
+// Where a raster's data: URI was. The build leaves it out of the table,
+// because the drawn <image> already carries it, and names the node whose
+// element does (`from`); dgeImageHrefs puts it back. Same text as
+// DG_HREF_SLOT in diagram-core.mjs.
+const DGE_HREF_SLOT = '\u0000HREF\u0000';
+// figure id + '|' + asset ref -> href, read off the build's own drawing the
+// first time a figure is collected. Kept for the page's life: by the next
+// collection the element may be gone - deleted in the editor, or the figure
+// replaced by a kept edit - and an undo must still be able to draw it.
+const DGE_HREFS = new Map();
+function dgeImageHrefs(figId, prefix, images) {
+  for (const ref of Object.keys(images)) {
+    const e = images[ref];
+    if (!e || !e.from || typeof e.markup !== 'string' || !e.markup.includes(DGE_HREF_SLOT)) continue;
+    const key = figId + '|' + ref;
+    if (!DGE_HREFS.has(key)) {
+      const el = document.getElementById(prefix + e.from + '--i');
+      const href = el ? el.getAttribute('href') : null;
+      if (href && /^data:/.test(href)) DGE_HREFS.set(key, href);
+    }
+    const href = DGE_HREFS.get(key);
+    // Not found is an asset this page cannot draw: the compiler then draws
+    // the missing-picture box, as for a file that is not there.
+    if (!href) { delete images[ref]; continue; }
+    // The range to cut for an element with no accessible name was measured
+    // on the markup with the slot in it; past the slot it moves with it.
+    const at = e.markup.indexOf(DGE_HREF_SLOT);
+    if (e.drop && e.drop[0] >= at + DGE_HREF_SLOT.length) {
+      e.drop = [e.drop[0] + href.length - DGE_HREF_SLOT.length, e.drop[1]];
+    }
+    e.markup = e.markup.slice(0, at) + href + e.markup.slice(at + DGE_HREF_SLOT.length);
+  }
+  return images;
+}
 
 function dgeEscapeHtml(s = '') {
   return String(s)
@@ -124,6 +157,7 @@ function dgeCollectFigures() {
       'script.psi-diagram-assets[data-for="' + sc.dataset.for + '"]');
     let images = {};
     if (assetsEl) { try { images = JSON.parse(assetsEl.textContent); } catch (e) {} }
+    dgeImageHrefs(sc.dataset.for, sc.dataset.for.replace(/root$/, ''), images);
     const chunkEl = svg.closest('[id]');
     DGE_FIGURES.push({
       svg,
@@ -692,15 +726,20 @@ const dgeNum = (n, places) => {
 // Switching between them changes nothing in the source.
 
 const DGE_FRAME_EM = {
-  // the chunk's own width class, from AUDIENCE_CSS
-  slide: { narrow: 28, standard: 36, wide: 52, full: 72 },
+  // the chunk's own width class, from runtime/audience.css. `bleed` is the slide
+  // frame itself: 16:9 in the chunk's em (lint.js SLIDE_EM), and
+  // dgeFrameMetrics takes the window's own width for it rather than this
+  // number, so the preview frame is the slide at any aspect.
+  slide: { narrow: 28, standard: 36, wide: 52, full: 72, bleed: 68.4 },
   // one pane of a ::: side or a ::: cols 2 at that class – just under half
   // the chunk in every class, and the portrait case: a .full pane is 35em
   // against the slide's 72em, and at .standard it is 17em. This is the one
   // place a landscape figure quietly stops working.
-  column: { narrow: 13, standard: 17, wide: 25, full: 35 },
+  // (a .bleed chunk has no pane - the build refuses one - so its entry is
+  // the .full pane, the nearest thing the preview can show)
+  column: { narrow: 13, standard: 17, wide: 25, full: 35, bleed: 35 },
   // the document measure, where the 62vh cap does not apply at all
-  print: { narrow: 28, standard: 36, wide: 52, full: 72 },
+  print: { narrow: 28, standard: 36, wide: 52, full: 72, bleed: 72 },
 };
 
 // The em base is the chunk's own font size, measured from the live document
@@ -715,12 +754,20 @@ function dgeEmPx() {
 function dgeFrameMetrics() {
   const width = DGE.fig ? DGE.fig.width : 'standard';
   const em = DGE_FRAME_EM[DGE.frame][width] || 36;
-  const px = em * dgeEmPx();
-  // .psi-diagram is capped at 62% of the slide height in the live views and
-  // at nothing in print. A figure that hits the cap is the case where its
+  const px = width === 'bleed' && DGE.frame === 'slide' ? window.innerWidth : em * dgeEmPx();
+  // .psi-diagram is capped at a share of the slide height in the live views
+  // and at nothing in print. A figure that hits the cap is the case where its
   // width is decided by the frame rather than by its type, and that is
-  // invisible until you look at the built page.
-  const capPx = DGE.frame === 'print' ? Infinity : window.innerHeight * 0.62;
+  // invisible until you look at the built page. The share is the figure's
+  // own tier - --fig-cap, set on its chunk: 0.62 on an ordinary slide (the
+  // fallback, where nothing sets it), 0.79 on a picture slide, 0.72 on a
+  // stacked divider. See FIG_CAP in build.js.
+  let cap = 0.62;
+  if (DGE.fig && DGE.fig.svg && DGE.fig.svg.isConnected) {
+    const own = parseFloat(getComputedStyle(DGE.fig.svg).getPropertyValue('--fig-cap'));
+    if (own > 0) cap = own;
+  }
+  const capPx = DGE.frame === 'print' ? Infinity : window.innerHeight * cap;
   return { em, px, capPx, width };
 }
 
@@ -994,7 +1041,7 @@ function dgePaintArt(html) {
   const payload = fig ? fig.querySelector('script.psi-diagram-frames') : null;
   if (payload) {
     try {
-      const data = JSON.parse(payload.textContent);
+      const data = window.dgFullFrames(JSON.parse(payload.textContent));
       // Kept, not discarded. dgStateAt answers what the ops say; only these
       // frames carry the *resolved* visibility, after an edge has followed its
       // ends and a container its members. The step pane needs both, and the
@@ -8381,9 +8428,13 @@ window.psiEditorThaw = () => {
 
 // The watch server says so when a rebuild fails – a deleted asset, a syntax
 // error made in a text editor beside this one. The status line is the one
-// place an author working in here actually looks.
+// place an author working in here actually looks. True when it said so, and
+// the page's own banner (reloadScript in build.js) then stays behind the
+// editor rather than saying it a second time beside it.
 window.psiWatchBuildFailed = (why) => {
-  if (DGE.open) dgeStatus('', 'the rebuild failed: ' + why, true);
+  if (!DGE.open) return false;
+  dgeStatus('', 'the rebuild failed: ' + why, true);
+  return true;
 };
 
 function dgeApplyRemoteEdit(m) {

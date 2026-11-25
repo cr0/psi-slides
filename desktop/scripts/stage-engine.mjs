@@ -4,19 +4,31 @@
 // createRequire for the bundled fonts and the KaTeX stylesheet, a dynamic
 // import() for ws, and a WASM load for Shiki's regex engine.
 //
-// What is copied is what the engine reads about itself: build.js, the six
+// What is copied is what the engine reads about itself: build.js, the twenty-four
 // files it splices in at run time over import.meta.url (diagram-core.mjs,
-// cue-cards.mjs, commands.mjs, pulse-embed.js, editor.mjs, editor.css), the
-// three it only imports statically (tails.mjs, colour.mjs, and pdf-core.mjs for
-// the PDF option checks) – commands.mjs is both – and the package.json and lockfile that decide the dependency
+// cue-cards.mjs, commands.mjs, pulse-embed.js, editor.mjs, editor.css,
+// runtime/speaker.css, runtime/print.js, runtime/pulse-print.css,
+// runtime/speaker.js, runtime/souffleuse.css, runtime/souffleuse.js,
+// runtime/watch-banner.css, runtime/watch-banner.js, runtime/print-view.js,
+// runtime/print-reader.js, runtime/print-highlights.js, runtime/diagram.css,
+// runtime/diagram.js, runtime/print.css, runtime/audience.css,
+// runtime/audience.js, runtime/block-fit.css, runtime/block-fit.js
+// – and every runtime/ file after them), the
+// five it only imports statically (tails.mjs, colour.mjs, pdf-core.mjs for the PDF
+// option checks, local-files.mjs, the rule for which local files a
+// lecture may reach – which the app's own PDF export loads as well – and
+// strip-comments.mjs, which takes the comments out of what a view is
+// handed) –
+// commands.mjs is both – and the package.json and lockfile that decide the dependency
 // tree. Everything else in the repository – the lectures, the tests, the site
 // – is not the engine.
 //
 // FILES is a hand-written list of files another file reads, so it rots.
 // test/stage-engine.test.mjs holds it against build.js in both directions;
 // the run-time reads are the half that matters, because a missing static
-// import fails at module load and a missing run-time read fails mid-build,
-// in a renderer, with an ENOENT stack and no output written. cue-cards.mjs
+// import fails at module load and a missing run-time read fails every build,
+// refused by the pre-flight in buildOnce with a sentence naming the file (an
+// ENOENT stack out of a renderer before it), with no output written. cue-cards.mjs
 // was missing from this list through builder-0.1.0 and builder-0.1.1, which
 // is why the test exists.
 //
@@ -40,9 +52,35 @@ const FILES = [
   'cue-cards.mjs',
   'commands.mjs',
   'pdf-core.mjs',
+  'local-files.mjs',
+  'strip-comments.mjs',
   'pulse-embed.js',
   'editor.mjs',
   'editor.css',
+  'runtime/speaker.css',
+  'runtime/print.js',
+  'runtime/pulse-print.css',
+  'runtime/speaker.js',
+  // The cockpit half of the prompter, staged although the app never passes
+  // --prompter: the stylesheet check reads the sheet on every build, so a
+  // missing sheet would fail every build, and the script goes with it so
+  // that every run-time read is staged, without an exception. souffleuse.mjs,
+  // the prompter itself, is still not staged. (No apostrophe in a comment
+  // here: the stage test reads this list as quoted names.)
+  'runtime/souffleuse.css',
+  'runtime/souffleuse.js',
+  'runtime/block-fit.css',
+  'runtime/block-fit.js',
+  'runtime/watch-banner.css',
+  'runtime/watch-banner.js',
+  'runtime/print-view.js',
+  'runtime/print-reader.js',
+  'runtime/print-highlights.js',
+  'runtime/diagram.css',
+  'runtime/diagram.js',
+  'runtime/print.css',
+  'runtime/audience.css',
+  'runtime/audience.js',
   'package.json',
   'package-lock.json',
   'LICENSE',
@@ -59,6 +97,9 @@ for (const name of FILES) {
     console.error(`stage-engine: ${name} is missing from the repository root.`);
     process.exit(1);
   }
+  // runtime/ holds the stylesheets and scripts that have left build.js
+  // (PLAN-runtime-extraction.md), so a name may carry a folder.
+  fs.mkdirSync(path.dirname(path.join(engine, name)), { recursive: true });
   fs.copyFileSync(from, path.join(engine, name));
 }
 console.log(`staged ${FILES.length} files into engine/`);

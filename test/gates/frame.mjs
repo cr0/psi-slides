@@ -29,12 +29,12 @@
  */
 import fs from 'node:fs';
 import path from 'node:path';
-import { ROOT } from './harness.mjs';
+import { ROOT, engineText } from './harness.mjs';
 
 export const name = 'frame: every state that covers the stage takes the frame with it';
 
 export async function run({ report }) {
-  const build = fs.readFileSync(path.join(ROOT, 'build.js'), 'utf8');
+  const build = engineText();
 
   const listed = build.match(/const FRAME_HIDDEN_STATES = \[([\s\S]*?)\n\];/);
   if (!report.ok(!!listed, 'FRAME_HIDDEN_STATES is still an array literal in build.js')) return;

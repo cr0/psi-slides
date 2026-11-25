@@ -5,7 +5,7 @@
  * APIs, the sixth module of that kind. build.js imports it to render the ?
  * panel (renderHelpOverlay) and splices this same text into both live views
  * as window.PSI_COMMANDS, the way cue-cards.mjs travels as window.PSI_CARDS:
- * the keydown listener in AUDIENCE_JS looks a press up in keyMap(VIEW) and
+ * the keydown listener in runtime/audience.js looks a press up in keyMap(VIEW) and
  * runs COMMAND_RUN[id], so the key in the panel and the key in the handler
  * are one entry here and cannot drift apart. test/gates/commands.mjs holds
  * the rest without a browser: every key the key map answered before the
@@ -15,8 +15,13 @@
  * One entry is one row of the ? panel. Two kinds:
  *
  *   a command   has `keys`, and the key map dispatches them to COMMAND_RUN[id];
- *               the panel can run its row as a palette (all but ? itself)
- *   a doc row   has no `keys`: a mouse gesture (`mouse`), or a key answered
+ *               the panel can run its row as a palette (all but ? itself).
+ *               `keys: []` is a command with no key: nothing in the key map,
+ *               a run function all the same, and a row whose key column says
+ *               so (NO_KEY) - found by its words and run from the palette.
+ *               It is for a switch set once per room, where a free letter
+ *               would be spent on something no hand reaches for mid-talk
+ *   a doc row   has no `keys` at all: a mouse gesture (`mouse`), or a key answered
  *               somewhere other than the key map (`context`: the overview
  *               board, the search field, a focused figure, the cue cards, a
  *               note, the prompter's strip, the editor) - the guards before
@@ -39,7 +44,8 @@
  *             'shift+' in front when the binding needs Shift held. A shifted
  *             press with no binding of its own falls back to the plain key,
  *             which is how Shift-B still blanks and Shift-S still opens the
- *             cockpit, as they always did
+ *             cockpit, as they always did. An empty list is a command the
+ *             palette runs and no key does (isCommand, hasKey)
  *   label     a verb phrase, sentence case, for a menu or a palette row
  *   short     a name of one or two words, where the click is the verb: the
  *             projection's start menu (START_MENU) reads it
@@ -136,6 +142,20 @@ export const COMMANDS = [
   { id: 'clock-reset', group: 'cards', views: SPK,
     mouse: 'click the clock',
     hint: 'restart it at 0:00 – it started when this window opened' },
+  // The clock without restarting it. < and > rather than two letters: the
+  // pair reads as back and forward, it is one physical key on a German
+  // layout and two neighbours on a US one, and no presenter remote sends
+  // either. The shifted spelling needs no entry - commandFor falls back to
+  // the plain key, and > arrives with Shift held on both layouts.
+  { id: 'clock-back', group: 'cards', views: SPK, keys: ['<'],
+    label: 'Move the clock a minute back', reach: 'local', state: null,
+    hint: 'the clock one minute back, never below 0:00 – or the <b>&minus;1</b> beside it' },
+  { id: 'clock-forward', group: 'cards', views: SPK, keys: ['>'],
+    label: 'Move the clock a minute forward', reach: 'local', state: null,
+    hint: 'the clock one minute forward, for a talk that began before the clock did – or the <b>+1</b> beside it' },
+  { id: 'clock-plan', group: 'cards', views: SPK, keys: ['z'],
+    label: 'Set the clock to the planned start', reach: 'local', state: null,
+    hint: 'the clock as the time since the planned start – at 14:25, <code>start: "14:20"</code> in the frontmatter reads 5:00; before it, the clock holds at 0:00 until then' },
 
   // ── arranging this window (cockpit) ──
   { id: 'preview-orientation', group: 'arrange', views: SPK, keys: ['shift+v'],
@@ -164,6 +184,12 @@ export const COMMANDS = [
     hint: 'a column name goes to that column\'s first slide, a dot to its slide' },
 
   // ── the projector (cockpit) ──
+  // The cockpit's S is the projection's S the other way round: it opens the
+  // other window. A cockpit opened first, or left behind by a projection
+  // closed by mistake, used to spend the press on nothing.
+  { id: 'projection', group: 'projector', views: SPK, keys: ['s'],
+    label: 'Open the projection', short: 'Projection', opens: 'audience', reach: 'local',
+    hint: 'open the projection window, or bring it forward – one that was closed opens again attached to this cockpit' },
   { id: 'freeze', group: 'projector', views: SPK, keys: ['v'],
     label: 'Freeze the projection', reach: 'local', state: 'frozen',
     hint: 'freeze the projection – the room holds this slide while you move on' },
@@ -322,8 +348,16 @@ export const COMMANDS = [
     label: 'Copy the annotations as Markdown', reach: 'local',
     hint: {
       audience: 'copy the annotations typed with <kbd>N</kbd> out as Markdown for source.md',
-      speaker: 'copy annotations out as Markdown for source.md',
+      speaker: 'copy annotations and edited speaker notes out as Markdown for source.md',
     } },
+  // No key, and a question before it runs: it cannot be undone, and a free
+  // letter pressed by mistake mid-talk would cost every draft at once.
+  { id: 'forget-local-edits', group: { audience: 'knobs', speaker: 'notes' }, views: BOTH, keys: [],
+    label: 'Forget all local edits – cannot be undone', reach: 'ungated',
+    hint: 'forget every speaker note edited here and every annotation draft of this lecture, in both windows, and show both as source.md has them – it asks first and cannot be undone, so export them with <kbd>Shift</kbd>-<kbd>E</kbd> first' },
+  { id: 'notes-edit', group: 'notes', views: SPK,
+    mouse: 'double-click the notes',
+    hint: 'edit the notes here – one click does not, so a remote keeps turning pages; the wheel scrolls a long note, and <kbd>PgDn</kbd> <kbd>PgUp</kbd> leave the field mid-edit' },
   { id: 'note-escape', group: 'notes', views: SPK, context: 'note',
     show: '<kbd>Esc</kbd> in a note',
     hint: 'back to the slide, so the arrows work again – the annotation stays as a margin note' },
@@ -340,9 +374,21 @@ export const COMMANDS = [
   { id: 'blank', group: 'knobs', views: BOTH, keys: ['b', '.'],
     label: 'Blank the projection', reach: 'ungated', state: 'blanked',
     hint: 'blank the projection – the speaker window keeps working, frozen or not' },
+  { id: 'timer', group: 'knobs', views: BOTH, keys: ['shift+t'],
+    label: 'Set a countdown timer', reach: 'ungated', state: null,
+    hint: 'a bar along the top edge and the time left, in both windows: <kbd>5</kbd> is five minutes, <kbd>2:30</kbd> two and a half, <kbd>0:45</kbd> forty-five seconds; empty or <kbd>0</kbd> clears it. At the end the bar turns red and three beeps sound in the window it was set in, and a click on the bar or the number dismisses it. The bell beside the number mutes the sound' },
   { id: 'demo', group: 'knobs', views: BOTH, keys: ['d'],
-    label: 'Show a live demo', reach: 'ungated', state: 'demo',
-    hint: 'live demo: a window or a screen of this machine on the projection, until D again – pressed in the cockpit, the picker opens on the laptop; the very first capture on a Mac fails while macOS asks for screen-recording rights, so try it once before the talk' },
+    label: 'Show or pause the live demo', reach: 'ungated', state: 'demo',
+    hint: 'live demo: a window or a screen of this machine on the projection – pressed in the cockpit, the picker opens on the laptop. <kbd>D</kbd> again pauses it and the room is back on the slides; <kbd>D</kbd> once more shows the same window again, without the picker. The very first capture on a Mac fails while macOS asks for screen-recording rights, so try it once before the talk' },
+  { id: 'demo-switch', group: 'knobs', views: BOTH, keys: ['shift+d'],
+    label: 'Share another window in the live demo', reach: 'ungated',
+    hint: 'the picker again, for another window or screen in place of the one shared – cancelled, the demo keeps the one it had' },
+  // No key: a paused demo is already off the wall, and the browser's own
+  // sharing bar stops a capture too. This is the clean way out, from either
+  // window, after which D opens the picker again.
+  { id: 'demo-end', group: 'knobs', views: BOTH, keys: [],
+    label: 'End the live demo', reach: 'ungated',
+    hint: 'end the live demo: the capture stops, and the next <kbd>D</kbd> opens the picker again – closing the shared window or the browser\'s “stop sharing” does the same' },
   { id: 'collapse-back', group: 'knobs', views: BOTH, keys: ['shift+c'],
     label: 'Cycle the collapse backwards', reach: 'broadcast',
     hint: 'the collapse, backwards' },
@@ -355,6 +401,12 @@ export const COMMANDS = [
   { id: 'slide-numbers-back', group: 'knobs', views: BOTH, keys: ['shift+l'],
     label: 'Cycle the slide numbers backwards', reach: 'broadcast',
     hint: 'the slide numbers, backwards' },
+  // The first command with no key (keys: []). A switch for the room rather
+  // than for the talk - a projector cannot show a grey as black - so it is
+  // set once, from the palette or the frontmatter, and takes no letter.
+  { id: 'pitchblack', group: 'knobs', views: BOTH, keys: [],
+    label: 'Switch pitch black on or off', reach: 'broadcast', state: 'pitchblack',
+    hint: 'pitch black: every dark theme on a true black ground instead of its own dark paper, for a projector, which cannot show a grey as black – and back; a light theme keeps its paper and the switch stays set. <code>pitchblack: on</code> in the frontmatter opens that way' },
   { id: 'touch-palette', group: 'knobs', views: BOTH,
     mouse: 'on a touchscreen',
     hint: 'the same settings sit behind the ⋯ button on the toolbar' },
@@ -408,7 +460,7 @@ export const COMMANDS = [
 
 // The projection's start menu: the three things a lecturer does before the
 // first slide moves, in this order. audience.html only, and only until the
-// talk starts (see the start menu in AUDIENCE_JS).
+// talk starts (see the start menu in runtime/audience.js).
 export const START_MENU = ['fullscreen', 'cockpit', 'print'];
 
 // ── reading the table ─────────────────────────────────────────────────
@@ -459,10 +511,25 @@ export function keyText(combo) {
 
 const pick = (v, view) => (v && typeof v === 'object' ? v[view] : v);
 
-// Whether the panel may run this entry's row as a palette: a command, but
-// not ?, whose row would only open the panel again.
+// An entry the views run, as opposed to a doc row: it has a `keys` list. The
+// list may be empty - then no press reaches it and the palette is the way.
+export function isCommand(c) {
+  return Array.isArray(c.keys);
+}
+// Whether a press reaches this command at all.
+export function hasKey(c) {
+  return isCommand(c) && c.keys.length > 0;
+}
+// What stands in the panel's key column for a command with no key. Not a
+// kbd: the column must not advertise a key that answers nothing, and every
+// reader of the panel - the palette's index, the commands gate - takes a
+// row's keys from its kbd elements.
+export const NO_KEY = '<span class="help-nokey">no key</span>';
+
+// Whether the panel may run this entry's row as a palette: a command, with
+// a key or without, but not ?, whose row would only open the panel again.
 export function runsFromPanel(c) {
-  return !!(c.keys && c.id !== 'help');
+  return isCommand(c) && c.id !== 'help';
 }
 
 // The panel's sections for one view, in two runs:
@@ -481,7 +548,7 @@ export function helpGroups(view, ships = {}) {
     for (const c of COMMANDS) {
       if (!c.views.includes(view) || pick(c.group, view) !== g.id) continue;
       if (c.requires && !ships[c.requires]) continue;
-      const keys = c.show || c.mouse || c.keys.map(keyText).join(' · ');
+      const keys = c.show || c.mouse || (hasKey(c) ? c.keys.map(keyText).join(' · ') : NO_KEY);
       const runs = runsFromPanel(c);
       rows[runs ? 0 : 1].push([keys, pick(c.hint, view), runs ? c.id : null, c.id]);
     }
@@ -508,14 +575,18 @@ export function helpGroups(view, ships = {}) {
     if (c.reach && !REACH.includes(c.reach)) fail(c.id + ' has an unknown reach ' + c.reach);
     if (c.when && !WHEN.includes(c.when)) fail(c.id + ' has an unknown when ' + c.when);
     if (c.context && !CONTEXTS.includes(c.context)) fail(c.id + ' has an unknown context ' + c.context);
-    if (c.keys && !c.label) fail(c.id + ' is a command without a label');
+    if ('keys' in c && !isCommand(c)) fail(c.id + ' has keys that are not a list');
+    if (isCommand(c) && !c.label) fail(c.id + ' is a command without a label');
     if (!c.hint) fail(c.id + ' is a row without a hint');
-    if (!c.keys && !c.show && !c.mouse) fail(c.id + ' has no keys and nothing to show for them');
+    if (!isCommand(c) && !c.show && !c.mouse) fail(c.id + ' has no keys and nothing to show for them');
+    // A command with no key is found by its words alone, so its row may not
+    // spell a key or a gesture in the column where the others have theirs.
+    if (isCommand(c) && !hasKey(c) && (c.show || c.mouse)) fail(c.id + ' is a command with no key, and its row shows one');
   }
   for (const c of COMMANDS) if ('row' in c) fail(c.id + ' names a row to share; every command has a row of its own');
   for (const id of START_MENU) {
     const c = COMMANDS.find((x) => x.id === id);
-    if (!c || !c.keys || !c.short || !c.views.includes('audience')) fail('the start menu names ' + id + ', which is no audience command with a short name');
+    if (!c || !hasKey(c) || !c.short || !c.views.includes('audience')) fail('the start menu names ' + id + ', which is no audience command with a key and a short name');
   }
   for (const view of VIEWS) {
     const seen = Object.create(null);

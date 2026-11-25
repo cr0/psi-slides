@@ -76,7 +76,7 @@ footers carry `counter(page)` and no word (:5556–5560).
 
 | String | Where | Seen by |
 | --- | --- | --- |
-| `EXERCISE` – the one eyebrow the projection still generates | `content: 'EXERCISE'` in AUDIENCE_CSS, build.js:7952; its `labels: off` counterpart at :8042 | Reader |
+| `EXERCISE` – the one eyebrow the projection still generates | `content: 'EXERCISE'` in `runtime/audience.css` (`.chunk[data-tag=exercise]`); its `labels: off` counterpart a little below it | Reader |
 | `note` – default aside label, as above | `content: attr(data-label)` at build.js:9829 (`.margin-note::before`) | Reader |
 | `annotation · <chunk-id>` – label over a shown `> annot:` box | build.js:6584 (`.annot-box-label`; shown in the audience at full opacity, :9866) | Reader, when a chunk carries an annotation |
 | `+ note` – the annotation button on the active chunk | build.js:6588; hidden only in the cockpit (:15668), dim on the projection (:10003) | Reader |
@@ -96,7 +96,7 @@ footers carry `counter(page)` and no word (:5556–5560).
 | Overview badge: `overview · drag pans · wheel zooms · … selects · … lands · / search · Esc leaves` | build.js:6765 | Reader, after `O` |
 | Touch rail and palette aria-labels: `Slide controls`, `Shorten or expand the text`, `Change the font`, `Change the theme`, `Auto-fit: …`, `Search the lecture`, `Select text`, `Previous`, `Next`, `Overview`, `Zoom out`, `Zoom in`, `More controls` | build.js:6743–6758 | Reader on a touchscreen (assistive tech) |
 | Link overlay: aria `Link address`, hint `scan it, or click the address to open it · Esc closes` | build.js:6779–6787 | Reader, after Shift-click |
-| `BLANK · hit B to toggle`, `DEMO · hit D to end it` | build.js:6774, :6794; on the projection only when no cockpit is open (:10372–10384) | Reader, single-screen use |
+| `BLANK · hit B to toggle`, `DEMO · hit D to pause it`, `DEMO PAUSED · hit D to show it again` | build.js:6774, :6794; on the projection only when no cockpit is open (:10372–10384) | Reader, single-screen use |
 | Mode badges (`flashMode`): `slide numbers · …`, `font · …`, `theme · …`, `collapse: show everything` / `topic + bold` (`COLLAPSE_LABEL`, :13093), `zoom: 1.25× · limited by this slide`, `select text while Alt/option is held · Esc clears`, `select text by dragging · tap the button again to pan` | build.js:11359–11377, :13460, :13501, :14049, :14730 | Reader, after a knob key |
 | `Note… (Enter for newline, Esc to exit)` – annotation textarea placeholder | build.js:6585 | Speaker in practice (typed from the cockpit), but the markup is in both views |
 
@@ -114,7 +114,8 @@ Listed for completeness. None of it is on paper or on the projector.
 | Cue rail: `reveal n/m`, `figure · step n`, `beat`, `advance`, `slide n` / `end`, `the last slide`, `slide n/m`, `now`, `+1`, `No notes on this slide. Write > note: blocks …` | build.js:16662–16675, :16753, :16396, :16463, :16781 |
 | `against the @… mark of the current card` | build.js:16741 |
 | Export modal: `copy`, `Clear Drafts removes the annotations from localStorage …`, `Keep drafts (close)`, `Clear drafts now` | build.js:16165–16209 |
-| `flashMode` in the cockpit: `address shown on the projection`, `demo ended`, `demo live`, `no screen capture in this browser`, `no projection window – it opens with S from the audience view`, `demo: … did not answer – rebuild it`, `demo: connection lost`, `demo: no WebRTC`, `demo: could not connect`, `viewer layout · preview …`, `notes height: auto`, `notes text · n%`, `preview size: auto` | build.js:13767–13991, :16807–16985 |
+| `flashMode` in the cockpit: `address shown on the projection`, `address shown here – no projection window open`, `demo ended`, `demo live`, `no screen capture in this browser`, `no projection window – S opens it`, `no projection window – nothing to blank · S opens it`, `blank lifted – no projection window open`, `no projection window – S opens it · Shift-W fills this one`, `frozen · no projection window open`, `live again · no projection window open`, the footer's `○ no projection` and its tooltip, and the projection's `a cockpit is open in another window – S there opens the projection · S again opens a second one`, `demo: … did not answer – rebuild it`, `demo: connection lost`, `demo: no WebRTC`, `demo: could not connect`, `viewer layout · preview …`, `notes height: auto`, `notes text · n%`, `preview size: auto` | build.js:13767–13991, :16807–16985 |
+| `--watch` only, in every view that shows it (the cockpit, the documents, the projection without a cockpit): the failed-build banner `The rebuild failed: ` / `The rebuild failed.`, `The terminal says why. `, `This page still shows the last good build.` and its tooltip `Click to hide. It goes by itself when a build succeeds.` – in the reload script, which reads no `STRINGS` today | `runtime/watch-banner.js` (`WATCH_BANNER_JS` in build.js until it moved) |
 | The cockpit half of the `?` sheet (`Cue cards`, `Arranging this window`, `Notes`, `The projector`) and its header `psi-slides · speaker cockpit`, `– speaker` in `<title>` | build.js:6859–6890, :6940, :14872 |
 
 ## 3. Mechanism
@@ -260,7 +261,7 @@ custom property does not.
 | :6359–6376 `abbrevForLabel` | English prefixes | add the German prefixes to the same chain (`bew` → `Pf`, `bei` → `Ex`, `lit`/`que` → `Ref`, `lös`/`ant` → `?`, `abb` → `Fig`, `war`/`ach` → `!`); the abbreviations themselves stay, they are glyph-like |
 | :6808–6947 `renderHelpOverlay` | one array literal | the arrays move under `STRINGS.<lang>.help`; the shape is already data, which is why this is cheap |
 | :6743–6799 the five HTML constants | literals | become functions of `S`, the way `renderHelpOverlay` already is; `test/gates/inlined.mjs:53` names these five literals by name and scans them as literals, so the gate's opener/closer detection needs a look |
-| :11359–14730 audience `flashMode` | literals inside `AUDIENCE_JS` | the runtime cannot read `S` at build time; emit `window.PSI_STRINGS = {…}` in the page head (the way `VIEW`, `KATEX_TOGGLE_FAMS` and the editor payload are already injected) and have `flashMode` read from it. Second pass; see §7 |
+| `runtime/audience.js` `flashMode` | literals inside `runtime/audience.js` (`AUDIENCE_JS` until it left build.js) | the runtime cannot read `S` at build time; emit `window.PSI_STRINGS = {…}` in the page head (the way `VIEW`, `KATEX_TOGGLE_FAMS` and the editor payload are already injected) and have `flashMode` read from it. Second pass; see §7 |
 
 ## 4. German wording
 
@@ -314,7 +315,7 @@ German `?` sheet:
 | link overlay | Link address · scan it, or click the address to open it · Esc closes | Linkadresse · scannen oder Adresse anklicken · Esc schließt |
 | link mark aria | Show this address large, with a code to scan | Adresse groß anzeigen, mit Code zum Scannen |
 | QR aria / iframe title | QR code for this address / Embedded video | QR-Code für diese Adresse / Eingebettetes Video |
-| badges | BLANK · hit B to toggle / DEMO · hit D to end it | SCHWARZ · B schaltet um / DEMO · D beendet |
+| badges | BLANK · hit B to toggle / DEMO · hit D to pause it / DEMO PAUSED · hit D to show it again | SCHWARZ · B schaltet um / DEMO · D pausiert / DEMO PAUSIERT · D zeigt wieder |
 | collapse label | show everything / topic + bold | alles zeigen / Kernsatz + fett |
 | mode badges | slide numbers · / font · / theme · / zoom: … limited by this slide / select text while Alt/option is held · Esc clears | Foliennummern · / Schrift · / Farbschema · / Zoom: … durch diese Folie begrenzt / Text auswählen bei gehaltenem Alt/Option · Esc hebt auf |
 

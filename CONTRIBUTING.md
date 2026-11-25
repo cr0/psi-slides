@@ -35,7 +35,7 @@ node test/run.mjs                           # the browser suite, see below
 ```
 
 `npm test` runs the fast gates and then the browser suite, in that order, so a
-compiler regression fails in seconds rather than after twelve minutes.
+compiler regression fails in seconds rather than after minutes.
 
 **`node lint.js lectures/` is the gate**, and `node test/run.mjs` is the
 safety net. The linter is zero-dependency and runs anywhere, so run it on every
@@ -43,18 +43,20 @@ commit. The suite drives built lectures in a headless Chromium and covers what
 can only break in a built page, in four families: the navigation model, the
 geometry the live chrome leaves the slide, the diagram editor's gestures and
 panel, and the geometry of an emitted figure (`test/README.md` lists them). It
-said "three things" for as long as it had three specs; it has fifty-one, and
-about 1,800 assertions. It builds and serves the lectures itself, so it never
+said "three things" for as long as it had three specs; it has fifty-seven, and
+about 2,080 assertions. It builds and serves the lectures itself, so it never
 reports on stale HTML. It needs a browser (`$PSI_CHROME`, else the Playwright
-cache, else the browser the host installed) and takes about twelve minutes.
-`node test/run.mjs nav` runs the specs whose name matches.
+cache, else the browser the host installed) and takes about four minutes on a
+twelve-core machine, six specs at a time; `--jobs N` sets how many, and
+`--jobs 1` runs them one after another in one browser. `node test/run.mjs nav`
+runs the specs whose name matches.
 
 `no page errors` is asserted by the runner after every spec rather than by
 each spec, because it is an invariant of running one at all – it was a line
 twenty-one specs remembered and one forgot, and that one swallowed console
 errors for as long as it existed.
 
-Run it after touching `AUDIENCE_JS`, the key map, `editor.mjs`,
+Run it after touching `runtime/audience.js`, the key map, `editor.mjs`,
 `createSpanTable`, or anything that decides a diagram's `viewBox`. The header
 of `test/harness.mjs` says how to write a spec that will not need rewriting
 the next time a lecture is redrawn. It is not a unit-test suite and should not
@@ -180,7 +182,10 @@ archives**: the README and the site link
 file is called exactly that.
 
 Each archive is the repository tree at the tag – sources, every lecture, the
-docs, the checked-in site fonts, `package.json` and the lockfile – plus the
+docs, the checked-in site fonts, `package.json` and the lockfile, minus what
+`.gitattributes` marks `export-ignore` (`desktop/`, `docs/history/`, and the
+working documents at the top: `CLAUDE.md`, `HANDOFF.md`, `PRD.md`,
+`CHANGELOG.md`, the open `PLAN-*.md` and `TODO-*.md`) – plus the
 four built HTML views for all four published lectures, so a reader can open
 the tutorial straight out of the archive. Building their own still needs
 `npm install`; the renderer depends on marked, Shiki and KaTeX, and the
@@ -189,8 +194,8 @@ archive does not pretend otherwise.
 **The desktop app is packaged by a third workflow.** `.github/workflows/desktop.yml`
 runs on a push that touches `desktop/` or one of the engine files the app
 stages (`build.js`, `diagram-core.mjs`, `tails.mjs`, `cue-cards.mjs`,
-`commands.mjs`, `pdf-core.mjs`, `pulse-embed.js`, `editor.mjs`, `editor.css`,
-`LICENSE`, the root `package.json` and lockfile – `desktop/test/stage-engine.test.mjs`
+`commands.mjs`, `pdf-core.mjs`, `local-files.mjs`, `pulse-embed.js`, `editor.mjs`,
+`editor.css`, the stylesheets and scripts in `runtime/`, `LICENSE`, the root `package.json` and lockfile – `desktop/test/stage-engine.test.mjs`
 holds that filter against the staging script's own list, because it is the
 third hand-written copy of it), or one of the two the app does not stage but
 its smoke test runs (`pdf-export.mjs`, `chrome-path.mjs`, behind the parity
@@ -249,10 +254,16 @@ this. Once `release.yml` has published all seven assets, check them
 `curl -sIL -o /dev/null -w '%{http_code}'` per link on
 `getting-started.html`).
 
-**`ubuntu-latest` moves to Ubuntu 26 on 2026-10-19.** Every workflow here runs
-on that label; run the browser suite (`browser.yml`) once after the switch,
-before the next tag, because a runner image that moves the browser fails the
-release, not a push.
+**The runners are pinned** – `ubuntu-24.04` everywhere, plus `macos-26` and
+`windows-2025-vs2026` in the desktop matrix – rather than `-latest`, so the
+move of `ubuntu-latest` to Ubuntu 26 on 2026-10-19 changes nothing here. To
+move one, change the label on a branch and run the browser suite
+(`gh workflow run browser.yml --ref <branch>`) and, for the matrix,
+`desktop.yml` before the next tag: release.yml relies on measured properties
+of the image (Chrome at `/usr/bin/google-chrome`, no cwebp or magick, xvfb and
+poppler-utils from apt), and a runner image that moves the browser fails the
+release, not a push. A mac label must stay arm64, or the `mac-arm64` asset
+names stop matching.
 
 **The macOS release is signed and notarised on the maintainer's machine**, not
 in CI – `npm run dist:signed` in `desktop/`, with the Developer ID

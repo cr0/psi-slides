@@ -32,8 +32,9 @@
  * From 1.0.0 the source format is the interface, and a lecture that laid out
  * a certain way should be able to lay out that way again. Exactly four
  * things have moved since 1.0.0 that a finished deck would notice, found by
- * diffing AUDIENCE_CSS and PRINT_CSS between the v1.0.0 tag and HEAD rather
- * than by reading commit titles:
+ * diffing the two stylesheets (AUDIENCE_CSS and PRINT_CSS then,
+ * runtime/audience.css and runtime/print.css now) between the v1.0.0 tag and
+ * HEAD rather than by reading commit titles:
  *
  *   1. the bundled sans           -> `fonts: {sans: Inter Tight}`
  *   2. text-wrap balance/pretty   -> `style: {wrap: none}`
@@ -117,7 +118,7 @@ function build(extraFrontmatter) {
   fs.writeFileSync(path.join(dir, 'source.md'),
     SOURCE.replace('FRONTMATTER', extraFrontmatter ? extraFrontmatter + '\n' : ''));
   // Both live and print, because the two stylesheets do not carry the same
-  // rules: `text-wrap: pretty` on prose is PRINT_CSS only, and checking it
+  // rules: `text-wrap: pretty` on prose is runtime/print.css only, and checking it
   // against audience.html is checking for something that was never there.
   const r = spawnSync(process.execPath,
     [path.join(ROOT, 'build.js'), path.join(dir, 'source.md')],
@@ -150,7 +151,7 @@ console.log('\nlayout generations');
   ok(/body:not\(\[data-wrap=none\]\)[\s\S]{0,220}?text-wrap: balance/.test(print),
      'and so is print\'s, which is a separate stylesheet with its own copy');
   ok(/body:not\(\[data-wrap=none\]\)[\s\S]{0,220}?text-wrap: pretty/.test(print),
-     'and the prose rule, which only PRINT_CSS carries');
+     'and the prose rule, which only runtime/print.css carries');
   ok(/body:not\(\[data-liga=all\]\)[\s\S]{0,220}?font-variant-ligatures: none/.test(html),
      'the code-ligature rule is guarded by data-liga');
   ok(!/data-wrap=/.test(bodyTag(html)) && !/data-liga=/.test(bodyTag(html))
@@ -385,7 +386,7 @@ console.log('\nlayout generations');
      || /body\[data-headings=left\] \.chunk-heading/.test(c.html),
      'and the deck-wide key it outranks is still in the sheet, unchanged');
   ok(!/\.chunk\[data-center\]/.test(c.print),
-     'PRINT_CSS carries none of it: the printed document keeps its left edge');
+     'runtime/print.css carries none of it: the printed document keeps its left edge');
 }
 
 // ── style.neutrals: what hue the greys carry, and the radius ladder ──
@@ -447,9 +448,9 @@ console.log('\nlayout generations');
   // Each stylesheet reads its own attribute, or one view answers the other's
   // key - which is the whole of what a second key buys.
   ok(/body\[data-print-neutrals=warm\]/.test(both.print) && !/body\[data-neutrals=warm\]/.test(both.print),
-     'PRINT_CSS keys on data-print-neutrals and not on the live attribute');
+     'runtime/print.css keys on data-print-neutrals and not on the live attribute');
   ok(/body\[data-neutrals=cool\]/.test(both.html),
-     'and AUDIENCE_CSS still keys on the live one');
+     'and runtime/audience.css still keys on the live one');
   // The one accent that measured under 4.5:1 against the paper. 0.58 gave
   // 4.23, 0.56 clears at 4.57, 0.54 at 4.96 - the wider margin, because a
   // projector adds the room's light and nobody measured that.
@@ -567,7 +568,7 @@ console.log('\nlayout generations');
 
   // The same fit reads two more markers, and both came from a masthead that
   // has words in it: the field between the nameplate and the credits is
-  // stretched to the frame (data-grow), and the closing slide's words are
+  // stretched to the frame (upstream measures it by its words), and the closing slide's words are
   // pinned to its foot (data-foot). The cover helper above writes no lede and
   // no closing, which is how neither was ever looked at. quote puts its body
   // in a field too, but does not stretch it, and classic pins nothing.
@@ -582,13 +583,8 @@ console.log('\nlayout generations');
     return r.status === 0 ? arts(fs.readFileSync(path.join(cDir, 'audience.html'), 'utf8')) : [];
   };
   const mh = withWords('masthead');
-  ok(/class="title-field" data-grow=""/.test(mh[0] || ''),
-     "masthead marks the field it stretches between nameplate and credits");
   ok(/class="closing-body" data-foot=""/.test(mh.find(a => /data-closing/.test(a)) || ''),
      "and marks the closing words it pins to the foot");
-  const qt = withWords('quote');
-  ok(/class="title-field"/.test(qt[0] || '') && !/data-grow/.test(qt[0] || ''),
-     'quote has a field but does not stretch it, so it carries no data-grow');
   ok(!/data-foot/.test(withWords('classic').find(a => /data-closing/.test(a)) || 'x data-foot'),
      'classic pins nothing on its closing slide either');
 
@@ -652,6 +648,23 @@ console.log('\nlayout generations');
      'a row with a second level stays left even when its heads are two words');
   ok(/\[data-collapse=topic-bold\] \.cards\.cd-fold li ul/.test(nested),
      'and the second level is folded away on the projection, not in the markup');
+  // A detail bullet wrapped over two source lines is still the detail: its
+  // second line used to be added to the head's count, and one wrapped
+  // bullet dropped the row a size. The size must not depend on where the
+  // author broke the line - whether the sub-item is a bullet or numbered.
+  const DETAIL = 'drives a real browser over the wire protocol and waits for the page to settle';
+  const sizeOf = (html) => (html.match(/class="cards [^"]*\b(cs-\w+)/) || [])[1];
+  for (const mark of ['-', '1.']) {
+    const oneLine = sizeOf(mk(`::: cards 2\n- **Playwright**\n  ${mark} ${DETAIL}\n- **Selenium**\n  ${mark} a browser\n:::\n`));
+    const wrapped = sizeOf(mk(`::: cards 2\n- **Playwright**\n  ${mark} drives a real browser over the wire\n    protocol and waits for the page to settle\n- **Selenium**\n  ${mark} a browser\n:::\n`));
+    const lazy = sizeOf(mk(`::: cards 2\n- **Playwright**\n  ${mark} drives a real browser over the wire\nprotocol and waits for the page to settle\n- **Selenium**\n  ${mark} a browser\n:::\n`));
+    ok(oneLine === 'cs-large' && wrapped === oneLine && lazy === oneLine,
+       `a wrapped ${mark} detail line is not counted toward its card's head`,
+       `${oneLine} / ${wrapped} / ${lazy}`);
+  }
+  // After a blank line, a line at the card's own indent is the card's again.
+  const after = sizeOf(mk('::: cards 2\n- **Playwright**\n  - detail\n\n  and a paragraph of the card itself that runs on for a good many words\n- **Selenium**\n:::\n'));
+  ok(after === 'cs-small', 'a paragraph of the card after its detail list still counts', after);
   // A nested level so `.show` has something to act on - it is refused
   // otherwise, the same way a groundless scrim is. The written classes map to
   // the markup regardless of content, which is what this checks.
@@ -731,9 +744,9 @@ console.log('\nlayout generations');
 //    half the value of a differential check.
 {
   const FMX = '---\ntitle: T\n---\n\n## title: {#title}\n\n## free: F {#f}\n\n';
-  const run = (body) => {
+  const run = (body, fm = FMX) => {
     const dir = tmpDir('psi-nest2-');
-    fs.writeFileSync(path.join(dir, 'source.md'), FMX + body);
+    fs.writeFileSync(path.join(dir, 'source.md'), fm + body);
     const b = spawnSync(process.execPath,
       [path.join(ROOT, 'build.js'), path.join(dir, 'source.md'), '--audience-only'],
       { cwd: ROOT, encoding: 'utf8' });
@@ -897,6 +910,100 @@ console.log('\nlayout generations');
     }
     ok(r.failed && msg.test(r.out), `${name} is refused`, r.out.split('\n')[0]);
     ok(new RegExp('\\b' + code + '\\b').test(r.lint), `and the linter says ${code}`, r.lint.split('\n')[0]);
+  }
+  // ── `.bleed`, the width that is the slide frame ───────────────────
+  // The fifth width word makes the frame the figure's canvas, so it is
+  // legal only where the frame is one drawing's: a picture slide, in
+  // isPictureSlide's sense. Everything else is `bad-bleed` in both files,
+  // and the message names what stands in the way. The accepting rows are
+  // half the value again - a backdrop behind the drawing, an overlay on it
+  // and steps in it are what the construct is for.
+  {
+    const STEPS = '::: draw 140x52\nbox a "A" at 0,0\nbox b "B" right of a\n\nstep two\n  show b\n:::\n';
+    const NONE = '---\ntitle: T\ncollapse: none\n---\n\n## title: {#title}\n\n## free: F {#f}\n\nWords.\n\n';
+    const FRAMED = '---\ntitle: T\ndraw-defaults: |\n  frame none\n---\n\n## title: {#title}\n\n## free: F {#f}\n\nWords.\n\n';
+    const bleed = [
+      // [name, body, build message | 'accept', frontmatter]
+      ['a visible heading', '## figure: G {.bleed #g}\n\n' + DRAW, /\.bleed on a chunk[\s\S]*its heading is on the slide/],
+      ['prose beside the figure', '## figure: G {.bare .bleed #g}\n\n' + DRAW + '\nA line under it.\n',
+       /\.bleed on a chunk[\s\S]*something on the screen beside the figure/],
+      ['a footnote', '## figure: G {.bare .bleed #g}\n\n' + DRAW + '\n::: footnote\nSource.\n:::\n',
+       /\.bleed on a chunk[\s\S]*carries a ::: footnote/],
+      ['a dock', '## figure: G {.bare .bleed #g}\n\n' + DRAW + '\n::: dock\nWords.\n:::\n',
+       /\.bleed on a chunk[\s\S]*carries a ::: dock/],
+      ['two figures', '## figure: G {.bare .bleed #g}\n\n' + DRAW + '\n' + DRAW,
+       /\.bleed on a chunk[\s\S]*shows 2 figures/],
+      ['no figure at all', '## free: G {.bare .bleed #g}\n\nOnly words.\n',
+       /\.bleed on a chunk[\s\S]*something on the screen beside the figure/],
+      ['an empty chunk', '## free: G {.bare .bleed #g}\n\n## free: H {#h}\n\nWords.\n',
+       /\.bleed on a chunk[\s\S]*no ::: draw on its screen/],
+      ['a figure in a pane', '## free: G {.bare .bleed #g}\n\n::: side\n' + DRAW + '::: flip\nB.\n:::\n',
+       /\.bleed on a chunk[\s\S]*something on the screen beside the figure/],
+      ['a figure only in an overlay', '## free: G {.bare .bleed #g}\n\n::: overlay\n' + DRAW + ':::\n',
+       /\.bleed on a chunk[\s\S]*no ::: draw on its screen/],
+      ['frame WxH on the opener', '## figure: G {.bare .bleed #g}\n\n::: draw 140x52 frame 6x4\nbox a "A"\n:::\n',
+       /frame 6x4 in a \.bleed chunk/],
+      ['frame none on the opener', '## figure: G {.bare .bleed #g}\n\n::: draw 140x52 frame none\nbox a "A"\n:::\n',
+       /frame none in a \.bleed chunk/],
+      ['a ::: script paragraph under collapse: none',
+       '## figure: G {.bare .bleed #g}\n\n' + DRAW + '\n::: script\nNarration.\n:::\n',
+       /\.bleed on a chunk[\s\S]*under collapse: none a ::: script block is on the screen too/, NONE],
+      ['a lone figure', '## figure: G {.bare .bleed #g}\n\n' + DRAW, 'accept'],
+      ['a lone figure with no heading written', '## figure: {.bleed #g}\n\n' + DRAW, 'accept'],
+      ['with an overlay held to a beat',
+       '## figure: G {.bare .bleed #g}\n\n' + STEPS + '\n::: overlay {.bottom-right .paper} from 1\nA caption.\n:::\n', 'accept'],
+      ['with a backdrop', '## figure: G {.bare .bleed #g}\n\n::: backdrop https://example.invalid/x.jpg\n\n' + DRAW, 'accept'],
+      ['with steps and autoplay',
+       '## figure: G {.bare .bleed #g}\n\n' + STEPS.replace('draw 140x52', 'draw 140x52 autoplay 900'), 'accept'],
+      ['with a note, a comment and a figure-type', '## figure: G {.bare .bleed .figure-type-140 #g}\n\n> note: Say this.\n\n<!-- a comment -->\n\n' + DRAW, 'accept'],
+      ['with narration in ::: script while collapsed',
+       '## figure: G {.bare .bleed #g}\n\n' + DRAW + '\n::: script\nNarration.\n:::\n', 'accept'],
+      ['with an expansion', '## figure: G {.bare .bleed #g}\n\n' + DRAW + '\n::: expand more\nDetail.\n:::\n', 'accept'],
+      ['alone under collapse: none', '## figure: G {.bare .bleed #g}\n\n' + DRAW, 'accept', NONE],
+      ['under a deck that says frame none', '## figure: G {.bare .bleed #g}\n\n' + DRAW, 'accept', FRAMED],
+    ];
+    for (const [name, body, msg, fm] of bleed) {
+      const r = run(body, fm);
+      if (msg === 'accept') {
+        ok(!r.failed, `.bleed: ${name} builds`, r.out.split('\n')[0]);
+        ok(!/\s+error\s+\S/.test(r.lint), 'and lints clean', r.lint.split('\n')[0]);
+        continue;
+      }
+      ok(r.failed && msg.test(r.out), `.bleed: ${name} is refused`, r.out.split('\n').slice(0, 2).join(' / '));
+      ok(/\bbad-bleed\b/.test(r.lint), 'and the linter says bad-bleed', r.lint.split('\n')[0]);
+    }
+    // The width slot is closed, so the rest is free: a second width is
+    // same-slot, a cover refuses it with every other width, and a `#`
+    // heading has never taken one.
+    const free = [
+      ['with a second width', '## figure: G {.bare .bleed .wide #g}\n\n' + DRAW, /both answer "width"/, 'same-slot'],
+      ['on a closing chunk', '## closing: End {.bleed #c}\n', /A closing chunk carries \.bleed/, 'class-on-cover-chunk'],
+      ['on a # heading', '# Part {.bleed #p}\n\n' + DRAW + '\n## free: G {#g}\n\nB.\n', /bleed/, 'class-on-column'],
+    ];
+    for (const [name, body, msg, code] of free) {
+      const r = run(body);
+      ok(r.failed && msg.test(r.out), `.bleed ${name} is refused`, r.out.split('\n').slice(0, 2).join(' / '));
+      ok(new RegExp('\\b' + code + '\\b').test(r.lint), `and the linter says ${code}`, r.lint.split('\n')[0]);
+    }
+    // What an accepted one ships: the tier on the chunk, the frame as the
+    // svg's canvas, and the deck's own `frame none` not reaching it.
+    {
+      const dir = tmpDir('psi-bleed-');
+      fs.writeFileSync(path.join(dir, 'source.md'), FRAMED + '## free: G {.bare .bleed #g}\n\n' + DRAW
+        + '\n## free: H {.bare .full #h}\n\n' + DRAW);
+      const b = spawnSync(process.execPath, [path.join(ROOT, 'build.js'), path.join(dir, 'source.md'), '--audience-only'],
+        { cwd: ROOT, encoding: 'utf8' });
+      const html = b.status === 0 ? fs.readFileSync(path.join(dir, 'audience.html'), 'utf8') : '';
+      const art = (id) => (new RegExp(`<article[^>]*data-chunk-id="${id}"[\\s\\S]*?</article>`).exec(html) || [''])[0];
+      ok(/data-width="bleed"/.test(art('g')) && /data-canvas-tier="bleed"/.test(art('g')),
+         'a .bleed chunk carries its width and its tier', art('g').slice(0, 200));
+      const cv = (/data-canvas="([\d.]+) ([\d.]+)/.exec(art('g')) || []).slice(1).map(Number);
+      // 1600 / 31.59 * 15 = 759.7 and 900 / 31.59 * 15 = 427.4 viewBox units.
+      ok(Math.abs(cv[0] - 759.7) < 0.2 && Math.abs(cv[1] - 427.4) < 0.2,
+         'its canvas is the 1600x900 frame in labels, under a deck that says frame none', cv.join(' x '));
+      ok(!/data-canvas=/.test(art('h')) && !/data-canvas-tier="bleed"/.test(art('h')),
+         'and the deck default still reaches the chunk beside it');
+    }
   }
   // Where a question lands: in the two documents, with the widget inlined and
   // the lecture's title as its page, and in neither live view - not the
@@ -1702,7 +1809,7 @@ console.log('\nlayout generations');
     return { failed: r.status !== 0, out: (r.stdout || '') + (r.stderr || ''),
              html: r.status === 0 ? fs.readFileSync(path.join(dir, 'audience.html'), 'utf8') : '' };
   })();
-  ok(!mastBody.failed && /class="title-field"(?: data-grow="")?><p>The lede\.<\/p>/.test(mastBody.html),
+  ok(!mastBody.failed && /class="title-field"><p>The lede\.<\/p>/.test(mastBody.html),
      'a masthead body becomes the lede in the field', mastBody.out.split('\n')[0]);
   ok(/class="title-info"><p>Lline<\/p>/.test(mastBody.html),
      'and info: still supplies the meta, which a body elsewhere would have replaced');
@@ -1766,7 +1873,7 @@ console.log('\nlayout generations');
   // Print ignores every divider variant - that is what makes the family
   // cheap, and an outline leaking into the document would be a table of
   // contents printed three times.
-  // The markup, not the string: PRINT_CSS carries .section-outline rules for
+  // The markup, not the string: runtime/print.css carries .section-outline rules for
   // the `outline:` chunk, which does print - a divider is what does not.
   ok(!/<ol class="section-outline">/.test(outl.print),
      'and print carries no divider outline, like every other divider variant');
@@ -2744,16 +2851,16 @@ console.log('\nlayout generations');
   // mirrors. A word budget or a directive check re-implements a *contract*,
   // and a contract drifts when somebody changes a number – visibly, in a
   // diff. This one mirrors an *algorithm*: splitSentencesIn's three sentence
-  // helpers, which live inside the AUDIENCE_JS template literal and so cannot
-  // be imported by anything. That drifts when somebody fixes an edge case in
+  // helpers, which live in runtime/audience.js, a fragment of a page's script
+  // element rather than a module, and so cannot be imported by anything. That drifts when somebody fixes an edge case in
   // the renderer, invisibly, and the warning then describes a collapse that
   // no longer happens. So the test that matters is not "lint warns" – lint
   // agreeing with itself proves nothing – it is "lint's copy and the copy
   // that ships to the browser still answer the same way".
   //
   // Both copies are lifted out as text and run side by side. Not imported:
-  // lint.js calls main() at module scope, and the build's copy only exists as
-  // characters inside a string until a page runs it. Extraction is also the
+  // lint.js calls main() at module scope, and the build's copy is a fragment
+  // that runs only in a page, after the placeholders are filled. Extraction is also the
   // point rather than a workaround – if either file renames or restructures
   // these helpers this slice stops matching and the test fails loudly, which
   // is exactly when a person should be looking at the pair.
@@ -2929,9 +3036,9 @@ console.log('\nlayout generations');
   {
     const plain = chunkCls('');
     ok(/#psiINT-stage \.chunk\[data-wrap=none\][\s\S]{0,260}?text-wrap: wrap/.test(plain.html),
-       'the per-chunk wrap override ships in AUDIENCE_CSS, keyed on the attribute');
+       'the per-chunk wrap override ships in runtime/audience.css, keyed on the attribute');
     ok(/\.chunk\[data-wrap=none\][\s\S]{0,220}?text-wrap: wrap/.test(plain.print),
-       'and in PRINT_CSS, which is a separate copy');
+       'and in runtime/print.css, which is a separate copy');
     ok(/body\[data-blocks=left\] #psiINT-stage \.reveal-segment > pre/.test(plain.html)
        && /#psiINT-stage \.chunk\[data-blocks=center\][\s\S]{0,300}?translateX\(-50%\)/.test(plain.html),
        'and the blocks rules ship in both directions, deck-wide and per chunk');
@@ -2940,6 +3047,67 @@ console.log('\nlayout generations');
     ok(!/data-blocks=/.test(bodyTag(plain.html)),
        'while a deck that names none of it emits no attribute to match them',
        bodyTag(plain.html));
+  }
+  // ── code-fit and spacing: a short listing on a slide with room ─────────
+  // The build half of the pair. What a listing grows to and where the free
+  // height goes are measured in the browser (test/code-fit.mjs); here, which
+  // attribute goes where, that the build and the linter refuse the same
+  // values, that a deck which uses neither carries none of the runtime, and
+  // that `even` settles the anchor the parser would otherwise choose.
+  {
+    const speakerOf = (r) => { try { return fs.readFileSync(path.join(r.dir, 'speaker.html'), 'utf8'); } catch { return ''; } };
+    const RUNTIME = /function blockFitSolve\b/;
+    const SHEET = /--code-scale/;
+    for (const [cls, attr] of [
+      ['.code-fit-140', 'data-code-fit="140"'],
+      ['.code-fit-100', 'data-code-fit="100"'],
+      ['.spacing-even', 'data-spacing="even"'],
+      ['.spacing-compact', 'data-spacing="compact"'],
+    ]) {
+      const r = chunkCls(cls, '```c\nint x;\n```');
+      ok(r.code === 0 && /<article[^>]*data-chunk-id="a"/.test(r.html)
+         && new RegExp('<article[^>]*' + attr).test(r.html),
+         `${cls} reaches the chunk as ${attr}`, r.out.split('\n')[0]);
+      ok(RUNTIME.test(r.html) && SHEET.test(r.html) && RUNTIME.test(speakerOf(r)),
+         `and a deck that writes ${cls} on one chunk carries the runtime in both live views`);
+    }
+    const deck = raw('---\ntitle: T\nstyle:\n  code-fit: 1.6\n  spacing: even\n---\n\n## title: {#title}\n\n'
+      + '## free: A {#a}\n\n```c\nint x;\n```\n');
+    ok(deck.code === 0 && /<body [^>]*data-code-fit="160"/.test(deck.html)
+       && /<body [^>]*data-spacing="even"/.test(deck.html),
+       'style.code-fit: 1.6 and spacing: even reach the body, the number in per cent', bodyTag(deck.html || ''));
+    ok(RUNTIME.test(deck.html) && RUNTIME.test(speakerOf(deck)), 'and the deck-wide keys bring the runtime too');
+    const plain = chunkCls('', '```c\nint x;\n```');
+    ok(!RUNTIME.test(plain.html) && !SHEET.test(plain.html) && !RUNTIME.test(speakerOf(plain))
+       && !/data-code-fit=|data-spacing=/.test(plain.html),
+       'a deck that uses neither carries none of it: not the runtime, not the sheet, not an attribute');
+    const dflt = raw('---\ntitle: T\nstyle:\n  code-fit: 1\n  spacing: compact\n---\n\n## title: {#title}\n\n'
+      + '## free: A {#a}\n\nP.\n');
+    ok(dflt.code === 0 && !RUNTIME.test(dflt.html) && !/data-code-fit=|data-spacing=/.test(bodyTag(dflt.html)),
+       'and writing the two defaults is the same deck', bodyTag(dflt.html || ''));
+    for (const [fm, word] of [['code-fit: 2.5', 'code-fit'], ['code-fit: 0.8', 'code-fit'], ['spacing: loose', 'spacing']]) {
+      const src = `---\ntitle: T\nstyle:\n  ${fm}\n---\n\n## title: {#title}\n\n## free: A {#a}\n\nP.\n`;
+      const bad = raw(src, ['--print-only']);
+      ok(bad.code !== 0 && new RegExp(word).test(bad.out),
+         `style.${fm} fails the build, --print-only included`, bad.out.split('\n')[0]);
+      ok(/unknown-style-setting/.test(lintOf(src)), `and lint.js refuses style.${fm} as unknown-style-setting`);
+    }
+    const off = chunkCls('.code-fit-210');
+    ok(off.code !== 0 && /\.code-fit-210/.test(off.out),
+       'a code-fit class off the ladder is refused', off.out.split('\n')[0]);
+    ok(/unknown-class/.test(lintOf(FM + '## free: A {#a .code-fit-210}\n\nP.\n')),
+       'and the linter refuses the same spelling');
+    // The anchor. A statement opens centred on what its first beat paints;
+    // under `even` the chunk is laid out against the frame and opens on its
+    // box, while an explicit .middle still wins.
+    const stmt = (fm, cls) => raw(`---\ntitle: T\n${fm}---\n\n## title: {#title}\n\n`
+      + `## statement: One line {#s${cls}}\n\nTwo.\n\n---\n\nThree.\n`, ['--audience-only']);
+    const art = (r) => ((r.html || '').match(/<article[^>]*data-chunk-id="s"[^>]*>/) || [''])[0];
+    ok(/data-middle/.test(art(stmt('', ''))), 'a statement opens centred by default');
+    ok(!/data-middle/.test(art(stmt('style:\n  spacing: even\n', ''))),
+       'under spacing: even it opens on its box', art(stmt('style:\n  spacing: even\n', '')));
+    ok(!/data-middle/.test(art(stmt('', ' .spacing-even'))), 'and so under .spacing-even');
+    ok(/data-middle/.test(art(stmt('style:\n  spacing: even\n', ' .middle'))), 'while an explicit .middle wins');
   }
   // ── what a lecture may say about how it opens ────────────────────────────
   // Four settings in one family, and each is asserted where it can go wrong
@@ -3054,6 +3222,89 @@ console.log('\nlayout generations');
        'the linter mirrors both vocabularies');
     ok(/neighbours/.test(raw(DECK('neighbours: faint\n'), ['--print-only']).out),
        'and a bad value is refused by a build that renders no live view at all');
+  }
+
+  // ── pitchblack: every dark theme on a true black ground ──────────────────
+  // The fourth key whose default is the absence of its attribute, and the
+  // one whose runtime half has no key at all: the palette runs it. What a
+  // rendered page does with it - the computed ground under each theme, the
+  // toggle, the two windows - is test/pitchblack.mjs; these are the rows a
+  // build and a lint answer without a browser.
+  {
+    const quiet = raw(DECK(''), ['--audience-only']);
+    ok(quiet.code === 0 && !/data-pitchblack/.test(bodyOf(quiet.html)),
+       'a deck that does not say pitchblack: carries no data-pitchblack on its body', bodyOf(quiet.html));
+    const off = raw(DECK('pitchblack: off\n'), ['--audience-only']);
+    ok(off.code === 0 && !/data-pitchblack/.test(bodyOf(off.html)),
+       'pitchblack: off is accepted and is the absence of the attribute too', bodyOf(off.html));
+    // off is pinned all the same: the runtime must not let a stored "on"
+    // back in, so the page knows the author answered.
+    ok(/const VIEW_DEFAULTS = \{[^\n]*"pitchblack":"off"/.test(off.html)
+       && !/const VIEW_DEFAULTS = \{[^\n]*pitchblack/.test(quiet.html),
+       'but it is pinned: VIEW_DEFAULTS carries the author\'s off, and nothing where the author said nothing');
+    for (const theme of ['dark', 'terminal-amber', 'terminal-green', 'light-teal']) {
+      const on = raw(DECK(`theme: ${theme}\npitchblack: on\n`), ['--audience-only']);
+      ok(on.code === 0 && /data-pitchblack="on"/.test(bodyOf(on.html)) && new RegExp(`data-theme="${theme}"`).test(bodyOf(on.html)),
+         `pitchblack: on is on the body from the first paint beside theme: ${theme}`, bodyOf(on.html) || on.out);
+    }
+    const on = raw(DECK('pitchblack: on\n'), []);
+    ok(/data-pitchblack="on"/.test(bodyOf(on.html))
+       && /data-pitchblack="on"/.test(bodyOf(fs.readFileSync(path.join(on.dir, 'speaker.html'), 'utf8'))),
+       'the cockpit carries it as the projection does');
+    ok(!/data-pitchblack/.test(on.print) && !/data-pitchblack/.test(on.notes),
+       'and neither document knows the key: they have a palette of their own');
+    // The stylesheet: keyed on data-mode, so no theme is named and a light
+    // theme matches nothing; the paper to black, the theme's own paper kept
+    // for a figure's fills.
+    ok(/body\[data-mode=dark\]\[data-pitchblack=on\] \{\s*--paper: oklch\(0 0 0\);\s*--dg-ground: var\(--paper-own\);\s*\}/.test(on.html),
+       'the rule takes --paper to black under data-mode=dark and hands the theme\'s own paper to --dg-ground');
+    ok(!/\[data-pitchblack=on\]\[data-theme/.test(on.html) && !/\[data-theme[^\]]*\]\[data-pitchblack/.test(on.html),
+       'and names no theme, so a later dark theme is reached without a rule of its own');
+    ok(/body\[data-mode=dark\]\[data-pitchblack=on\] \.cards\.cg-panel \{ --card-bg: color-mix\(in oklch, var\(--ink\) 20%, transparent\); \}/.test(on.html),
+       'a panel card is lifted to 20% of the ink, which 5% over black is not');
+    ok(/\.tone-2 > :is\(rect, circle, \.dg-shape\) \{\s*fill: color-mix\(in oklab, var\(--ink\) 8%, var\(--dg-ground, var\(--paper\)\)\);/.test(on.html)
+       && /fill: color-mix\(in oklab, var\(--ink\) 8%, var\(--dg-ground, var\(--paper\)\)\);/.test(on.print),
+       'a figure\'s tones are mixed over --dg-ground, which is --paper wherever nobody sets it - the documents included');
+    // style: {neutrals} writes the dark theme's --paper-own, never --paper,
+    // so a tinted black is not possible.
+    const dn = on.html.match(/body\[data-theme=dark\]:is\(\[data-neutrals=tinted\][^{]*\{([^}]*)\}/);
+    ok(dn && /--paper-own:/.test(dn[1]) && !/--paper:/.test(dn[1]),
+       'neutrals tints the dark theme through --paper-own, so the switch stays black under it', dn ? dn[1] : 'no rule');
+    // Before first paint: the reader's stored choice, where the frontmatter
+    // left the question open. Pinned, there is nothing to ask.
+    const boot = (html) => (html.match(/<body [^>]*>\s*(<script>[\s\S]*?<\/script>)?/) || [])[1] || '';
+    ok(/psi-slides:pitchblack/.test(boot(quiet.html)) && /psi-slides:theme/.test(boot(quiet.html)),
+       'the script at the head of the body settles theme and pitchblack from the store when neither is pinned');
+    const themeOnly = raw(DECK('theme: dark\n'), ['--audience-only']);
+    ok(/psi-slides:pitchblack/.test(boot(themeOnly.html)) && !/psi-slides:theme/.test(boot(themeOnly.html)),
+       'with the theme pinned it still asks about pitchblack, and no longer about the theme');
+    ok(/psi-slides:theme/.test(boot(off.html)) && !/psi-slides:pitchblack/.test(boot(off.html)),
+       'with pitchblack pinned it asks about the theme alone');
+    ok(boot(raw(DECK('theme: dark\npitchblack: on\n'), ['--audience-only']).html) === '',
+       'and with both pinned there is no script at all');
+    // The runtime half: a command with no key, a field of the snapshot like
+    // the theme, stored globally.
+    ok(/id: 'pitchblack', group: 'knobs', views: BOTH, keys: \[\],/.test(on.html)
+       && /'pitchblack': \(e\) => \{ togglePitchblack\(\); e\.preventDefault\(\); \}/.test(on.html),
+       'the command is in the table with no key and has a run function');
+    ok(/<dt data-row="pitchblack" data-cmd="pitchblack"><span class="help-nokey">no key<\/span><\/dt>/.test(on.html),
+       'its row in the ? panel runs it and lists no key');
+    ok(/pitchblack: state\.pitchblack,/.test(on.html)
+       && /if \(payload\.pitchblack === 'on' \|\| payload\.pitchblack === 'off'\) state\.pitchblack = payload\.pitchblack;/.test(on.html),
+       'it travels in the state snapshot beside the theme, and a peer that sends none changes nothing');
+    ok(/localStorage\.setItem\('psi-slides:pitchblack', state\.pitchblack\)/.test(on.html),
+       'and the choice is stored globally, as the theme is');
+    // Refused, by a build of any view and by the linter alike.
+    for (const bad of ['yes', 'true', 'black', 'On']) {
+      const r = raw(DECK(`pitchblack: ${bad}\n`), ['--print-only']);
+      ok(r.code !== 0 && /pitchblack/.test(r.out) && /Valid values for pitchblack: on, off/.test(r.out),
+         `pitchblack: ${bad} is refused by a build that renders no live view at all`, r.out.slice(0, 200));
+      ok(/unknown-view-default/.test(lintOf(DECK(`pitchblack: ${bad}\n`))),
+         `and by the linter`);
+    }
+    ok(!/unknown-frontmatter-key|unknown-view-default/.test(lintOf(DECK('pitchblack: on\n')))
+       && !/unknown-frontmatter-key|unknown-view-default/.test(lintOf(DECK('pitchblack: off\n'))),
+       'the linter knows the key and both its words');
   }
 
   // ── the third key of that kind, and the one that resolves another ───────
@@ -3309,21 +3560,39 @@ console.log('\nlayout generations');
   // otherwise shaped like every other one here - the default is the
   // unattributed rule, and the two other looks are reached through
   // data-code.
+  // The second paragraph is the glue cases: a spaced span glued to a
+  // character has nothing to be separated from on that side.
   const CDECK = (fm) => DECK(fm,
-    '## free: A {#a}\n\nProse with `async def` in it, and `await` too.\n');
+    '## free: A {#a}\n\nProse with `async def` in it, and `await` too.\n\n'
+    + 'Mit `inf upload`: und (`make hello`) und `a b`&nbsp;x und **`c d`**: und `e f` frei.\n\n'
+    + '- **`-z execstack`** opens a list item\n- plain item\n');
+  // The live half of every selector list below, as the build spells it.
+  const LIVE_CODE = String.raw`\.chunk code:not\(pre code\):not\(\.chunk-heading code\):not\(\.embed-blocked code\)`;
   {
     const dflt = raw(CDECK(''), []);
     ok(!/data-code=/.test(bodyOf(dflt.html)) && !/data-code=/.test(bodyOf(dflt.print))
        && !/data-code=/.test(bodyOf(speakerOf(dflt))),
        'a deck that says nothing opens spaced, and writes no attribute for it on any body',
        bodyOf(dflt.html));
-    ok(/\n\.chunk-body code \{ font-family: var\(--mono-font\); font-size: 0\.92em; \}/.test(dflt.html)
+    // .chunk, not .chunk-body: a cover's, a closing slide's or a divider's
+    // body, an overlay card and a dock are running text outside .chunk-body.
+    ok(/\n\.chunk code \{ font-family: var\(--mono-font\); font-size: 0\.92em; \}/.test(dflt.html)
        && /\ncode \{ font-family: var\(--mono\); font-size: 0\.92em; \}/.test(dflt.print),
-       'the base rule is unguarded and still says 0.92em, which is what plain resets to');
-    ok(/\n\.chunk-body code:not\(pre code\):not\(\.embed-blocked code\):not\(\.nb\)[\s\S]{0,120}?word-spacing: -0\.28em/.test(dflt.html)
+       'the base rule is unguarded, reaches any code in a chunk and still says 0.92em, which is what plain resets to');
+    ok(new RegExp('\\n' + LIVE_CODE + String.raw`:not\(\.nb\)[\s\S]{0,120}?word-spacing: -0\.28em`).test(dflt.html)
        && /\ncode:not\(pre code\):not\(\.chunk-heading code\):not\(\.nb\)[\s\S]{0,120}?word-spacing: -0\.28em/.test(dflt.print),
        'the spaced rule is the unattributed one, in both stylesheets, reaching only a span with whitespace in it');
-    ok(/body\[data-code=tint\] \.chunk-body code:not\(pre code\):not\(\.embed-blocked code\)[\s\S]{0,220}?padding: 0 0\.28em/.test(dflt.html)
+    const both = (re) => [dflt.html, dflt.print].every(h => re.test(h));
+    ok(both(/<code class="trail">inf upload<\/code>:/) && both(/\(<code class="lead trail">make hello<\/code>\)/)
+       && both(/<code>a b<\/code>&nbsp;x/) && both(/<strong><code>c d<\/code><\/strong>:/) && both(/<code>e f<\/code> frei/),
+       'a span glued to a character is marked on that side, and one beside a space, a no-break space or a tag is not',
+       (dflt.html.match(/<p>Mit[\s\S]*?<\/p>/) || [''])[0]);
+    ok(both(/:not\(\.nb\)\.trail \{ margin-right: 0; \}/),
+       'and the marked side drops its margin, in both stylesheets');
+    ok(both(/<li><strong><code class="lead">-z execstack<\/code><\/strong> opens/),
+       'a span that opens a list item inside bold is still marked lead, so the item does not start indented',
+       (dflt.html.match(/<li><strong>[\s\S]*?<\/li>/) || [''])[0]);
+    ok(new RegExp(String.raw`body\[data-code=tint\] ` + LIVE_CODE + String.raw`[\s\S]{0,220}?padding: 0 0\.28em`).test(dflt.html)
        && /body\[data-code=tint\][\s\S]{0,600}?background: color-mix\(in oklch, var\(--ink\) 7%, transparent\)/.test(dflt.html),
        'and tint is the addition on top of it, behind the attribute');
     ok(/body\[data-code=tint\][\s\S]{0,200}?margin: 0;\n  word-spacing: normal;/.test(dflt.html)
@@ -3331,7 +3600,7 @@ console.log('\nlayout generations');
        'tint cancels the spaced pair, or a span would carry a ground and a gap at once');
     // The size is per lecture, because the ratio it encodes is a property of
     // the roster: Literata over JetBrains Mono is not IBM Plex Sans over it.
-    ok(/body\[data-font=serif\] \.chunk-body code:not\(pre code\):not\(\.embed-blocked code\),\nbody\[data-font=serif\] \.exp-body code:not\(pre code\) \{ font-size: 0\.885em; \}/.test(dflt.html)
+    ok(new RegExp(String.raw`body\[data-font=serif\] ` + LIVE_CODE + String.raw` \{ font-size: 0\.885em; \}`).test(dflt.html)
        && /body\[data-font=sans\][^{]*\{ font-size: 0\.901em; \}/.test(dflt.html)
        && /body\[data-font=mono\][^{]*\{ font-size: 0\.96em; \}/.test(dflt.html),
        'the live size is emitted once per reading face, so the code follows the F key');
@@ -3347,7 +3616,7 @@ console.log('\nlayout generations');
     ok(!/font-size: 0\.885em|font-size: 0\.901em|font-size: 0\.96em/.test(plain.html)
        && !/font-size: 0\.885em/.test(plain.print),
        'and emits no per-face size at all, which is half of the way back to the 1.0.0 rendering');
-    ok(/body\[data-code=plain\] \.chunk-body code:not\(pre code\):not\(\.embed-blocked code\),\nbody\[data-code=plain\] \.exp-body code:not\(pre code\) \{\n  margin: 0;\n  word-spacing: normal;\n  font-size: 0\.92em;\n\}/.test(plain.html)
+    ok(new RegExp(String.raw`body\[data-code=plain\] ` + LIVE_CODE + String.raw` \{\n  margin: 0;\n  word-spacing: normal;\n  font-size: 0\.92em;\n\}`).test(plain.html)
        && /body\[data-code=plain\] code:not\(pre code\):not\(\.chunk-heading code\) \{\n  margin: 0;\n  word-spacing: normal;\n  font-size: 0\.92em;\n\}/.test(plain.print),
        'and is the other half: one reset, after the stylesheet so it outranks any size that lands there');
   }
@@ -3397,7 +3666,10 @@ console.log('\nlayout generations');
     const none = raw(LSRC(''), []);
     const en = raw(LSRC('lang: en\n'), []);
     ok(none.code === 0 && en.code === 0, 'both the no-lang and the lang: en deck build', none.out + en.out);
-    ok(none.html === en.html, 'lang: en and no lang: emit byte-identical audience HTML');
+    // BUILD_STAMP names the build a live view is (a hash of source.md, see
+    // liveBuildStamp), so it differs between two sources by construction.
+    const unstamp = (h) => h && h.replace(/const BUILD_STAMP = "[0-9a-f]*";/, 'const BUILD_STAMP = "";');
+    ok(unstamp(none.html) === unstamp(en.html), 'lang: en and no lang: emit byte-identical audience HTML');
     // The documents' reader tools key their storage by the source folder's
     // name (and a hash of the folder above), and raw() builds each deck in a
     // temporary folder of its own, so those two fields differ by
@@ -3422,7 +3694,7 @@ console.log('\nlayout generations');
     ok(/\.chunk\[data-tag=exercise\] \.chunk-content::before \{ content: "AUFGABE"; \}/.test(de.html),
        'the projection eyebrow rides in as a same-specificity override, uppercased');
     ok(de.html.includes("content: 'EXERCISE'"),
-       'and the base rule in AUDIENCE_CSS is untouched, so the override wins on source order');
+       'and the base rule in runtime/audience.css is untouched, so the override wins on source order');
     // Two German words for one English one, on purpose: the box below the
     // slide is the Anmerkung, the button that opens it says Notiz. The button
     // is chrome on every active slide and the shorter word is the quieter one.
@@ -3864,7 +4136,7 @@ console.log('\nlayout generations');
   const sidePrint = raw(FM + '## free: A {#a}\n\n::: side {.middle}\nP.\n::: flip\nQ.\n:::\n',
     ['--print-only']);
   ok(sidePrint.code === 0 && !/\.side\.sv-middle/.test(sidePrint.print),
-     'and PRINT_CSS carries no rule for it - on paper the panes stack');
+     'and runtime/print.css carries no rule for it - on paper the panes stack');
 
   // ── closing-image ────────────────────────────────────────────────────
   // The counterpart of cover-image, and it draws through the same function
@@ -3947,6 +4219,13 @@ console.log('\nlayout generations');
       ['duration: soon', 'duration: soon\n', /duration: soon/, 'bad-duration'],
       ['duration: 0', 'duration: 0\n', /duration: 0/, 'bad-duration'],
       ['duration: 13:00:00', 'duration: 13:00:00\n', /up to twelve hours/, 'bad-duration'],
+      // start: a time of day, 24-hour HH:MM, and nothing else. A bare 14:20:00
+      // is 51600 to YAML; the refusal quotes what the author wrote.
+      ['start: soon', 'start: soon\n', /start: soon/, 'bad-start'],
+      ['start: 25:00', 'start: 25:00\n', /start: 25:00.*not a time of day/, 'bad-start'],
+      ['start: 14:60', 'start: "14:60"\n', /start: 14:60/, 'bad-start'],
+      ['start: 14:20:00', 'start: 14:20:00\n', /start: 14:20:00/, 'bad-start'],
+      ['start: 860', 'start: 860\n', /start: 860/, 'bad-start'],
       ['prompter: one value', 'prompter: on\n', /block of keys, not a single value/, 'unknown-prompter-setting'],
       ['an unknown prompter key', 'prompter:\n  modell: x\n', /prompter has no key "modell"/, 'unknown-prompter-setting'],
       ['cues: maybe', 'prompter:\n  cues: maybe\n', /prompter\.cues: maybe/, 'unknown-prompter-setting'],
@@ -3968,6 +4247,24 @@ console.log('\nlayout generations');
     const p = raw(FM('duration: 45m\n'), ['--print-only']);
     ok(p.code !== 0 && /duration: 45m/.test(p.out) && p.files.length === 0,
        '--print-only refuses a bad duration before writing anything', p.out.split('\n')[0]);
+    const ps = raw(FM('start: 2pm\n'), ['--print-only']);
+    ok(ps.code !== 0 && /start: 2pm/.test(ps.out) && ps.files.length === 0,
+       '--print-only refuses a bad start before writing anything', ps.out.split('\n')[0]);
+    // What the key buys: one button beside the cockpit's clock, carrying the
+    // minutes after midnight. A deck without it has the two minute buttons
+    // and no third - and no view but the cockpit carries any of them.
+    {
+      const withStart = raw(FM('start: 14:20\n'), ['--speaker-only']);
+      const html = withStart.files.includes('speaker.html') ? fs.readFileSync(path.join(withStart.dir, 'speaker.html'), 'utf8') : '';
+      ok(/<button id="psiINT-clock-plan"[^>]* data-start="860"[^>]*>since 14:20<\/button>/.test(html),
+         'start: 14:20 puts the button for the planned start beside the clock, 860 minutes after midnight',
+         (html.match(/<button id="psiINT-clock-plan"[^>]*>[^<]*/) || ['no button'])[0]);
+      const without = raw(FM(''), ['--speaker-only']);
+      const bare = without.files.includes('speaker.html') ? fs.readFileSync(path.join(without.dir, 'speaker.html'), 'utf8') : '';
+      ok(!/<button id="psiINT-clock-plan"/.test(bare) && /<button id="psiINT-clock-back"/.test(bare)
+         && /<button id="psiINT-clock-fwd"/.test(bare),
+         'a deck without the key has the minute back and the minute forward, and no third button');
+    }
     const accepts = [
       ['minutes', 'duration: 45\n'],
       ['a clock', 'duration: 1:30:00\n'],
@@ -3979,6 +4276,13 @@ console.log('\nlayout generations');
       // narrower than the reader let `120:00` lint clean and then be refused
       // as a talk of 7200 minutes.
       ['a bare clock', 'duration: 45:00\n'],
+      // The same trap for start: - a bare 14:20 arrives as 860, a bare 9:05
+      // as 545, and 09:05 as text.
+      ['a quoted start', 'start: "14:20"\n'],
+      ['a bare start', 'start: 14:20\n'],
+      ['a bare start before ten', 'start: 9:05\n'],
+      ['a start with a leading zero', 'start: 09:05\n'],
+      ['midnight', 'start: 0:00\n'],
       ['a bare clock past the hour', 'duration: 120:00\n'],
       ['the whole block', 'duration: 45\nprompter:\n  model: google/gemini-2.5-flash\n  language: de-DE\n  cadence: 30\n  cooldown: 90\n  cues: off\n  calls-per-hour: 120\n'],
       ['the flow form', 'prompter: {cues: off, cadence: 20}\n'],
@@ -4257,9 +4561,22 @@ console.log('\nlayout generations');
       });
       const get = async (p, headers = {}) => {
         const r = await fetch(base + p, { headers });
-        return { status: r.status, body: await r.text(), range: r.headers.get('content-range') };
+        return { status: r.status, body: await r.text(), range: r.headers.get('content-range'), h: r.headers };
       };
       if (base) {
+        // Hardening on every answer, a refusal included: no other site may
+        // frame a view (the cockpit carries the watch nonce), the browser
+        // takes each file for the type it is served as, and no other origin
+        // may load a picture to learn whether it exists.
+        for (const [p, want] of [['/audience.html', 200], ['/shared/logo.png', 200], ['/other.html', 404]]) {
+          const r = await get(p);
+          ok(r.status === want && r.h.get('content-security-policy') === "frame-ancestors 'self'"
+             && r.h.get('x-content-type-options') === 'nosniff'
+             && r.h.get('cross-origin-resource-policy') === 'same-origin',
+             `--serve answers ${p} (${want}) with frame-ancestors 'self', nosniff and CORP same-origin`,
+             JSON.stringify([r.status, r.h.get('content-security-policy'), r.h.get('x-content-type-options'),
+               r.h.get('cross-origin-resource-policy')]));
+        }
         const tail = await get('/n.pdf', { range: 'bytes=-3' });
         ok(tail.status === 206 && tail.body === 'hij' && tail.range === 'bytes 7-9/10',
            '--serve answers bytes=-3 with the last three bytes', JSON.stringify(tail));
@@ -4268,6 +4585,198 @@ console.log('\nlayout generations');
       } else ok(false, '--serve started', 'no Serving line');
       child.kill();
     }
+  }
+
+  // ── kind: document ─────────────────────────────────────────────────
+  // A long piece of prose read and never projected - a syllabus first. It
+  // builds print.html alone, numbers its parts and sections so the source
+  // carries no numbers, sets its ::: marginalia in the margin, and the
+  // linter stops measuring it against a slide. What a laid-out page shows
+  // (where the notes stand, the reader's card stepping aside) is
+  // test/document.mjs; this is what the build and the linter write.
+  {
+    console.log('\nkind: document');
+    const long = Array.from({ length: 320 }, (_, i) => ['word', 'term', 'page'][i % 3]).join(' ') + '.';
+    const DOC = (extra = '', body = '') => `---\ntitle: A syllabus\nkind: document\n${extra}---\n\n`
+      + '## title: {#title}\n\n## About {#about}\n\nFront matter.\n\n'
+      + '# Course Format {#format}\n\n'
+      + `## definition: Materials {#materials}\n\n${long}\n\n::: marginalia\nOne.\n:::\n\nA paragraph.\n\n::: marginalia\nTwo.\n:::\n\nAnother.\n\n`
+      + '### A subsection {#sub}\n\nText.\n\n#### A paragraph heading\n\nText.\n\n'
+      + '## {#cont}\n\nA chunk with no heading continues the section above.\n\n'
+      + '## The lecture {#lecture}\n\nText.\n\n'
+      + '# Booklet {#booklet}\n\n## Requirements {#requirements}\n\nSee [Materials](#materials) and [the subsection](#sub).\n'
+      + body;
+    const d = raw(DOC());
+    ok(d.code === 0, 'a document builds', d.out.split('\n').slice(-2).join(' '));
+    ok(d.files.join() === 'print.html', 'and writes print.html alone - no projection, cockpit or notes view',
+       d.files.join());
+    const pr = d.print || '';
+    const body = (pr.match(/<body [^>]*>/) || [''])[0];
+    ok(/data-kind="document"/.test(body) && /data-marginalia="margin"/.test(body) && /data-slide-nums="off"/.test(body),
+       'its body says document, margin notes in the margin, no slide numbers', body);
+    ok(/<title>A syllabus<\/title>/.test(pr), 'and its tab carries the title alone, with no "– print"');
+    ok(/<h1 class="column-heading"><span class="sec-num">1<\/span> Course Format<\/h1>/.test(pr)
+       && /<h1 class="column-heading"><span class="sec-num">2<\/span> Booklet<\/h1>/.test(pr),
+       'the parts are numbered in their headings');
+    const secs = [...pr.matchAll(/<h2 class="chunk-heading"><span class="sec-num">([\d.]+)<\/span> ([^<]+)<\/h2>/g)]
+      .map(m => m[1] + ' ' + m[2]);
+    ok(secs.join('|') === '1.1 Materials|1.2 The lecture|2.1 Requirements', 'and the sections in theirs, 1.1 onwards per part',
+       secs.join('|'));
+    ok(/<h2 class="chunk-heading">About<\/h2>/.test(pr),
+       'a chunk before the first part is front matter and unnumbered; one with no heading takes no number');
+    const toc = (pr.match(/<nav class="toc toc-document"[\s\S]*?<\/nav>/) || [''])[0];
+    ok(/toc-num">1<\/span> Course Format/.test(toc) && /toc-num">1\.2<\/span> The lecture/.test(toc)
+       && /toc-num">2\.1<\/span> Requirements/.test(toc) && !/About/.test(toc),
+       'the printed contents list the parts and their sections with the same numbers', toc.replace(/\s+/g, ' ').slice(0, 300));
+    const side = (pr.match(/<nav id="psiINT-reader-contents"[\s\S]*?<\/nav>/) || [''])[0];
+    ok(/rd-num">1\.1<\/span><span class="rd-text">Materials/.test(side) && /rd-part-num">2<\/span> Booklet/.test(side)
+       && /data-rd="about"><span class="rd-num"><\/span>/.test(side) && !/data-rd="cont"/.test(side),
+       'and so does the reader\'s sidebar, the front matter without a number and a heading-less chunk not at all');
+    ok(!/class="chunk-label"/.test(pr), 'a document prints no type word over a chunk');
+    ok(/<h3 id="sub">A subsection<\/h3>/.test(pr) && /<h4>A paragraph heading<\/h4>/.test(pr),
+       'a ### heading takes its {#id} and the brace leaves the words');
+    ok((pr.match(/<aside class="marginalia">/g) || []).length === 2, 'two margin notes in one chunk both print');
+    ok(/@page \{ margin: 2\.2cm 1\.6cm 2\.6cm 2\.2cm; \}/.test(pr), 'and the sheet keeps a margin wide enough for them');
+    ok(/body\[data-marginalia=margin\] main :is\(\.marginalia, \.fn-slot\) \{\s*float: right;/.test(pr),
+       'the stylesheet floats a note into the margin under the attribute and nowhere else');
+
+    const lab = raw(DOC('style:\n  labels: on\n'));
+    ok(/<span class="chunk-label">definition<\/span>/.test(lab.print || ''),
+       'style: {labels: on} written in a document brings the type word back');
+    const inl = raw(DOC('style:\n  print-marginalia: inline\n'));
+    ok(!/data-marginalia/.test((inl.print || '').match(/<body [^>]*>/)[0]),
+       'style: {print-marginalia: inline} keeps a document\'s notes in the column');
+
+    // A lecture keeps its four views, its numbers and its suffix, and
+    // its handouts set their notes in the margin too, by default.
+    const lec = raw(FM + '## free: A {#a}\n\nText.\n\n::: marginalia\nNote.\n:::\n\n### Sub {#s}\n\nText.\n');
+    const lbody = (lec.print.match(/<body [^>]*>/) || [''])[0];
+    ok(lec.code === 0 && lec.files.length === 4 && !/data-kind/.test(lbody)
+       && /<title>T – print<\/title>/.test(lec.print) && !/sec-num"/.test(lec.print),
+       'a lecture still builds four views, its handout without the document\'s attribute or numbers', lbody);
+    ok(/data-marginalia="margin"/.test(lbody) && /data-marginalia="margin"/.test((lec.notes.match(/<body [^>]*>/) || [''])[0]),
+       'and both its handouts set the notes in the margin by default', lbody);
+    ok(/<h3 id="s">Sub<\/h3>/.test(lec.print) && /<h3>Sub<\/h3>/.test(lec.html) && !/\{#s\}/.test(lec.html),
+       'a ### {#id} in a lecture is an id in the documents and no stray brace on the projection');
+    // The masthead: info under the presenter, and the title chunk's words
+    // under that - where a lecture's cover lets the body stand in for info.
+    const mast = raw('---\ntitle: A syllabus\npresenter: P\ninfo: |\n  Version 1.2\n  The university\nkind: document\n---\n\n'
+      + '## title: {#title}\n\nHow the course runs.\n\n# Part {#part}\n\n## One {#one}\n\nText.\n');
+    const head = (mast.print || '').match(/<article class="chunk chunk-title"[\s\S]*?<\/article>/)[0];
+    ok(/<div class="title-info"><p>Version 1\.2<\/p><p>The university<\/p><\/div>/.test(head)
+       && /<div class="title-lede"><p>How the course runs\.<\/p>/.test(head)
+       && head.indexOf('title-presenter') < head.indexOf('title-info') && head.indexOf('title-info') < head.indexOf('title-lede'),
+       'a document\'s masthead shows info under the presenter and the title chunk\'s words under that', head.replace(/\s+/g, ' '));
+    const lecCover = raw('---\ntitle: T\ninfo: Version 1\n---\n\n## title: {#title}\n\nThe body.\n\n## free: A {#a}\n\nX.\n');
+    const lecHead = lecCover.print.match(/<article class="chunk chunk-title"[\s\S]*?<\/article>/)[0];
+    ok(!/title-info|title-lede/.test(lecHead) && /<p>The body\.<\/p>/.test(lecHead),
+       'and a lecture\'s cover is as it was: a body there still stands in for info');
+
+    // Dark on screen and the reader's face: in every print view, screen
+    // only, read before the first paint.
+    for (const [what, html] of [['a document', pr], ['a lecture\'s handout', lec.print], ['the notes handout', lec.notes]]) {
+      const headPart = html.slice(0, html.indexOf('</head>'));
+      ok(/<script>\(\(\) => \{ const d = document\.documentElement; try \{ const s = localStorage\.getItem\('psi-reader:scheme'\)/.test(headPart),
+         `${what} reads the stored scheme and face in <head>, before the first paint`);
+      ok(/@media screen and \(prefers-color-scheme: dark\) \{\s*:root:not\(\[data-scheme=light\]\), :root:not\(\[data-scheme=light\]\) body \{\s*color-scheme: dark;/.test(html)
+         && /:root\[data-scheme=dark\] pre\.shiki, :root\[data-scheme=dark\] pre\.shiki span \{ color: var\(--shiki-dark\) !important; \}/.test(html),
+         `${what} follows a dark system, and a reader's choice of dark, with the code's dark palette`);
+      ok(/:root\[data-face=sans\] body \{ font-family: var\(--sans\); \}/.test(html), `${what} takes the reader's face`);
+    }
+    // Paper stays the author's: no dark token is set outside @media screen.
+    {
+      const css = (pr.match(/<style>[\s\S]*?<\/style>/) || [''])[0];
+      let leak = false;
+      const lines = css.split('\n');
+      const stack = [];
+      for (const l of lines) {
+        if (/^@media/.test(l)) stack.push(/screen/.test(l) && !/print/.test(l));
+        if (/data-scheme=dark|prefers-color-scheme/.test(l) && !/^@media/.test(l) && !stack.some(Boolean)) leak = true;
+        if (/^\}/.test(l) && stack.length) stack.pop();
+      }
+      ok(!leak, 'no dark rule stands outside @media screen, so paper and the PDF stay light');
+    }
+    const codeDeck = raw(FM + '## free: Code {#c}\n\n```python\ndef f(x):\n    return x\n```\n');
+    ok(/--shiki-dark:#/.test(codeDeck.print) && !/--shiki-dark-bg/.test(codeDeck.print),
+       'the documents keep each token\'s dark colour and drop the dark ground they never read');
+    ok(/<div class="rd-view"><div class="rd-view-row"><span class="rd-view-label" aria-hidden="true">Page<\/span><div class="rd-seg" role="group" aria-label="Page"><button type="button" data-set-scheme="auto" aria-pressed="false">Auto<\/button>/.test(pr)
+       && /data-set-face="sans" aria-pressed="false">Sans<\/button>/.test(pr),
+       'the reader\'s sidebar carries the page and text switches, as labelled toggle buttons');
+    const roff = raw('---\ntitle: T\nreader: off\n---\n\n## title: {#title}\n\n## free: A {#a}\n\nX.\n');
+    ok(!/class="rd-view"/.test(roff.print) && /prefers-color-scheme: dark/.test(roff.print),
+       'reader: off ships no switches, and the page still follows a dark system');
+    const de = raw('---\ntitle: T\nlang: de\nlabels:\n  reader-scheme: Ansicht\n---\n\n## title: {#title}\n\n## free: A {#a}\n\nX.\n');
+    ok(de.code === 0 && /aria-label="Ansicht"/.test(de.print) && /data-set-scheme="dark" aria-pressed="false">Dunkel</.test(de.print),
+       'the switches speak the lecture\'s language, and labels: reaches them');
+    ok(!/unknown-label-key/.test(lintOf('---\ntitle: T\nlabels:\n  reader-face-sans: Grotesk\n---\n\n## title: {#title}\n')),
+       'and the linter knows their keys');
+    const lecI = raw('---\ntitle: T\nstyle:\n  print-marginalia: inline\n---\n\n## title: {#title}\n\n## free: A {#a}\n\nText.\n\n::: footnote\nA source.\n:::\n');
+    ok(!/data-marginalia/.test((lecI.print.match(/<body [^>]*>/) || [''])[0]) && !/class="fn-slot"/.test(lecI.print)
+       && /<p>Text\.<\/p>\s*<\/?[^f]/.test(lecI.print) && /<aside class="chunk-expansion chunk-expansion-margin" data-label="note">/.test(lecI.print),
+       'style: {print-marginalia: inline} gives a lecture its handout as it was: no margin, the footnote under the chunk');
+
+    // ::: footnote in the margin: at the block it was written after.
+    {
+      const fnDeck = (body) => raw(FM + '## free: A {#a}\n\n' + body + '\n\n## free: B {#b}\n\nNext.\n');
+      const slotBefore = (html, text) => new RegExp('<div class="fn-slot"><aside class="chunk-expansion chunk-expansion-margin"[^>]*>\\s*<p>[^<]*</p>\\s*</aside></div>\\s*<p>' + text).test(html);
+      const trail = fnDeck('First.\n\nSecond.\n\nLast.\n\n::: footnote\nA source.\n:::');
+      ok(slotBefore(trail.print, 'Last\\.') && !/<\/p>\s*<aside class="chunk-expansion chunk-expansion-margin"/.test(trail.print),
+         'a footnote written after the body stands in the margin level with the last block', trail.print.match(/<article[^>]*id="a"[\s\S]*?<\/article>/)[0].replace(/\s+/g, ' '));
+      const mid = fnDeck('First.\n\n::: footnote\nOn the first.\n:::\n\nSecond.\n\nThird.');
+      ok(slotBefore(mid.print, 'First\\.'), 'one written mid-body stands level with the block it was written after');
+      const lead = fnDeck('::: footnote\nBefore anything.\n:::\n\nFirst.\n\nSecond.');
+      ok(slotBefore(lead.print, 'First\\.'), 'one written before every block stands level with the first');
+      const side = fnDeck('::: side\nLeft.\n::: flip\nRight.\n:::\n\n::: footnote\nOn the panes.\n:::');
+      ok(/<div class="fn-slot">[\s\S]*?<\/div>\s*<div class="side">/.test(side.print),
+         'a block inside a wrapper is no place: the slot stands before the wrapper', side.print.match(/<article[^>]*id="a"[\s\S]*?<\/article>/)[0].replace(/\s+/g, ' ').slice(0, 400));
+      ok(!/fn-slot/.test(trail.html) && !/fn-slot/.test(fs.readFileSync(path.join(trail.dir, 'speaker.html'), 'utf8')),
+         'the projection and the cockpit keep the footnote where they always had it');
+      ok(/body\[data-marginalia=margin\] main \.chunk > \.fn-slot \{ display: table-footer-group; \}/.test(trail.print)
+         && /body\[data-marginalia=margin\] main \.chunk::after \{ content: ''; display: block; clear: right; \}/.test(trail.print),
+         'under the breakpoint the slot is the chunk\'s footer, and a chunk ends below its notes');
+    }
+
+    // Refusals: a word the key does not know, a view a document does not
+    // have, an id twice, an id of the build's.
+    const bad = raw('---\ntitle: T\nkind: slides\n---\n\n## title: {#title}\n');
+    ok(bad.code === 1 && /"kind: slides" is not a value/.test(bad.out) && !bad.files.length,
+       'kind: slides is refused before anything is written', bad.out.split('\n')[0]);
+    ok(/unknown-kind/.test(lintOf('---\ntitle: T\nkind: slides\n---\n\n## title: {#title}\n')),
+       'and the linter says so as an error');
+    const only = raw(DOC(), ['--audience-only']);
+    ok(only.code === 1 && /--audience-only needs a lecture/.test(only.out) && !only.files.length,
+       '--audience-only on a document is refused by name', only.out.split('\n')[0]);
+    for (const flag of ['--slides-pdf', '--print-notes-pdf', '--check-fit', '--present']) {
+      const r = raw(DOC(), [flag]);
+      ok(r.code === 1 && new RegExp(flag + ' needs a lecture').test(r.out) && !r.files.length,
+         `${flag} on a document is refused before a build`, r.out.split('\n')[0]);
+    }
+    const dup = raw(DOC('', '\n### Again {#materials}\n\nText.\n'));
+    ok(dup.code === 1 && /id 'materials' is used twice/.test(dup.out), 'a ### {#id} that takes a chunk\'s id is refused',
+       dup.out.split('\n')[0]);
+    ok(/duplicate-id/.test(lintOf(DOC('', '\n### Again {#materials}\n\nText.\n'))), 'and lint says duplicate-id');
+    const res = raw(DOC('', '\n### Ours {#psiINT-x}\n\nText.\n'));
+    ok(res.code === 1 && /psiINT- are the build's own/.test(res.out), 'a ### {#psiINT-…} is refused',
+       res.out.split('\n')[0]);
+    ok(/reserved-id/.test(lintOf(DOC('', '\n### Ours {#psiINT-x}\n\nText.\n'))), 'and lint says reserved-id');
+    const fenced = raw(DOC('', '\n```md\n### In a fence {#materials}\n```\n'));
+    ok(fenced.code === 0, 'a heading line inside a code fence names no id', fenced.out.split('\n')[0]);
+    const inAside = DOC('', '\n::: expand More\n### In an aside {#materials}\n\nText.\n:::\n');
+    const ia = raw(inAside);
+    ok(ia.code === 1 && /id 'materials' is used twice/.test(ia.out) && /error\s+duplicate-id/.test(lintOf(inAside)),
+       'and one in an aside is held to the same namespace by both', ia.out.split('\n')[0]);
+
+    // The linter: quiet about the slide, loud about what is still wrong.
+    const lintDoc = lintOf(DOC());
+    ok(!/density|orphan-column|duplicate-marginalia/.test(lintDoc),
+       'a document is not held to a slide\'s word budget, a part\'s two chunks or one marginalia per chunk',
+       lintDoc.split('\n').filter(l => /warn|error/.test(l)).join(' | '));
+    const lintLec = lintOf(DOC().replace('kind: document\n', ''));
+    ok(/density/.test(lintLec) && /duplicate-marginalia/.test(lintLec),
+       'and the same source as a lecture is, so the silence is the kind\'s');
+    const noted = lintOf(DOC('theme: dark\n', '\n> note: Said to nobody.\n'));
+    ok(/note-in-document/.test(noted) && /document-no-op/.test(noted),
+       'a speaker note and a live-only key in a document are warned about, since no view shows them');
   }
 
 }
@@ -4381,6 +4890,40 @@ console.log('\nlayout generations');
   const siblingPic = (d) => fs.symlinkSync(path.join(home, 'outside', 'pic.png'), path.join(d, 'assets', 'near.png'));
   const notHome = deck(YAML, '![](near)', siblingPic, { parent: home, home: path.join(base, 'elsewhere') });
   ok(notHome.code === 0, 'the same layout with home elsewhere builds (one level up)', notHome.out.split('\n')[0]);
+  // A lecture whose folder IS the home folder: the lecture's folder alone is
+  // everything the person owns, and one level up is every account's home. It
+  // reads from its assets/ and fonts/ only, and says so once.
+  {
+    const own = path.join(base, 'own-home');
+    fs.mkdirSync(path.join(own, 'assets'), { recursive: true });
+    fs.mkdirSync(path.join(base, 'neighbour'), { recursive: true });
+    fs.writeFileSync(path.join(own, 'beside.png'), PNG);
+    fs.writeFileSync(path.join(own, 'assets', 'pic.png'), PNG);
+    fs.writeFileSync(path.join(base, 'neighbour', 'photo.png'), PNG);
+    const env = { ...process.env, HOME: own };
+    const at = (body) => {
+      fs.writeFileSync(path.join(own, 'source.md'), `${YAML}\n## title: {#title}\n\nHi.\n\n# P {#p}\n\n`
+        + `## free: A | x {#a}\n\n${body}\n\n## free: B | y {#b}\n\nT.\n`);
+      for (const v of ['print', 'print-notes', 'audience', 'speaker']) fs.rmSync(path.join(own, v + '.html'), { force: true });
+      const r = spawnSync(process.execPath, [path.join(ROOT, 'build.js'), path.join(own, 'source.md')],
+        { cwd: ROOT, encoding: 'utf8', env });
+      const l = spawnSync(process.execPath, [path.join(ROOT, 'lint.js'), path.join(own, 'source.md')],
+        { cwd: ROOT, encoding: 'utf8', env });
+      return { code: r.status, out: (r.stdout || '') + (r.stderr || ''), lint: l.stdout || '' };
+    };
+    const ok1 = at('![](assets/pic.png)');
+    ok(ok1.code === 0 && (ok1.out.match(/is your home folder or the top of a disk, so this build/g) || []).length === 1,
+       'a lecture whose folder is home builds from assets/, and says once what it reads', ok1.out.split('\n')[0]);
+    ok(!/asset-outside-root/.test(ok1.lint), 'and lints clean');
+    for (const [what, body] of [['a picture beside source.md', '![](beside.png)'],
+      ['a picture in a neighbouring account\'s folder', '![](../neighbour/photo.png)']]) {
+      const r = at(body);
+      ok(r.code !== 0 && /assets\/ and fonts\/ folders alone/.test(r.out)
+         && !fs.existsSync(path.join(own, 'print.html')),
+         `${what} is refused when the lecture's folder is home, and told why`, r.out.split('\n').find(x => /may not read/.test(x)));
+      ok(/asset-outside-root/.test(r.lint) && /assets\/ and fonts\//.test(r.lint), 'and lint.js says the same', r.lint.split('\n')[0]);
+    }
+  }
   // A link whose name says picture and whose target is a PDF, inside the
   // lecture's own folder: the bytes would have gone into the page as an image.
   const pdf = deck(YAML, '![](pic)', (d) => {

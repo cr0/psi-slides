@@ -10,8 +10,14 @@
  * build.js and lint.js alike (fixtures in test/settings.mjs and the tails
  * gate). This is the build's half: a new element whose id is a bare word
  * would reopen the hole without anyone noticing, so every site in build.js,
- * editor.mjs, diagram-core.mjs, pdf-core.mjs and cue-cards.mjs that writes or
- * names an id is read here and has to be one of two things -
+ * editor.mjs, diagram-core.mjs, pdf-core.mjs, cue-cards.mjs and the runtime/
+ * scripts that left build.js (runtime/audience.js, the live views' runtime,
+ * runtime/print.js, the documents' lightbox, runtime/speaker.js, the
+ * cockpit's runtime, runtime/souffleuse.js, the
+ * prompter's half of it, runtime/watch-banner.js, the failed-build banner,
+ * the documents' three reader scripts and runtime/diagram.js, the figures'
+ * step runtime) that writes or names an id is read here and has to be one of two
+ * things -
  *
  *   - a literal that starts with psiINT-, or
  *   - a site on ALLOWED below, which says why its id is not the build's to
@@ -28,9 +34,18 @@
  * an id something else emitted, and that emitter is what is checked.
  *
  * The stylesheets are the third half. Every `#id` that stands in a selector
- * of an inlined stylesheet - the six CSS literals in build.js (DIAGRAM_CSS,
- * PRINT_CSS, PULSE_PRINT_CSS, AUDIENCE_CSS, SPEAKER_CSS, SOUFFLEUSE_CSS),
- * editor.css and pdf-core.mjs's PDF_CSS - has to start with psiINT- (or be on
+ * of an inlined stylesheet - the live views' runtime/audience.css, the
+ * figures' runtime/diagram.css, the cockpit's runtime/speaker.css and
+ * runtime/souffleuse.css, the documents' runtime/print.css and
+ * runtime/pulse-print.css and the failed-build banner's
+ * runtime/watch-banner.css (AUDIENCE_CSS, DIAGRAM_CSS, SPEAKER_CSS,
+ * SOUFFLEUSE_CSS, PRINT_CSS, PULSE_PRINT_CSS and WATCH_BANNER_CSS until they
+ * left build.js – the banner's sheet was not read while it was a literal; the
+ * id it names is emitted by runtime/watch-banner.js; the six inline-code
+ * selector lists audience.css takes by placeholder name classes and body
+ * attributes only, so reading the file raw loses no #id),
+ * editor.css and pdf-core.mjs's PDF_CSS - has to
+ * start with psiINT- (or be on
  * CSS_ALLOWED), and has to name an id some site above emits. The second rule
  * is the one that matters: `#toc-panel li` stood in the heading rule's :is
  * list from the day it was written and matched nothing, because the contents
@@ -55,7 +70,11 @@ import { RESERVED_ID_PREFIX } from '../../tails.mjs';
 export const name = 'every id the build invents starts with psiINT-';
 
 const P = RESERVED_ID_PREFIX;
-const FILES = ['build.js', 'editor.mjs', 'diagram-core.mjs', 'pdf-core.mjs', 'cue-cards.mjs'];
+const FILES = ['build.js', 'editor.mjs', 'diagram-core.mjs', 'pdf-core.mjs', 'cue-cards.mjs',
+  // the scripts that have left build.js for runtime/ (PLAN-runtime-extraction.md)
+  'runtime/print.js', 'runtime/speaker.js', 'runtime/souffleuse.js', 'runtime/watch-banner.js',
+  'runtime/print-view.js', 'runtime/print-reader.js', 'runtime/print-highlights.js',
+  'runtime/diagram.js', 'runtime/audience.js'];
 
 // file, kind, the id text as the scanner reads it, how often it occurs, why.
 const ALLOWED = [
@@ -66,6 +85,8 @@ const ALLOWED = [
     'renderColumn and renderColumnsHtml: a column section carries its author {#id}'],
   ['build.js', 'attr', '${escapeHtml(chunk.id)}', 1,
     'renderTitleChunk: the title or closing chunk carries its author {#id}'],
+  ['build.js', 'attr', '${escapeHtml(headingId)}', 1,
+    'the heading renderer: a ### Heading {#id} in a document carries its author id (headingIdOf; assertDistinctIds holds it)'],
   // ── built from a prefix that is itself psiINT- (asserted below) ──
   ['build.js', 'attr', '${rootId}', 1, 'inlineSvg: psiINT-fig-N-root'],
   ['build.js', 'attr', '${sym.id}', 1, 'dgAssetMarkup: a shared picture symbol, psiINT-sym-N'],
@@ -85,9 +106,9 @@ const ALLOWED = [
 // The stylesheets whose selectors are read: [file, literal name or null for
 // a whole .css file].
 const CSS_SOURCES = [
-  ['build.js', 'DIAGRAM_CSS'], ['build.js', 'PRINT_CSS'], ['build.js', 'PULSE_PRINT_CSS'],
-  ['build.js', 'AUDIENCE_CSS'], ['build.js', 'SPEAKER_CSS'], ['build.js', 'SOUFFLEUSE_CSS'],
-  ['pdf-core.mjs', 'PDF_CSS'], ['editor.css', null],
+  ['runtime/diagram.css', null], ['runtime/print.css', null], ['runtime/pulse-print.css', null],
+  ['runtime/audience.css', null], ['runtime/speaker.css', null], ['runtime/souffleuse.css', null],
+  ['pdf-core.mjs', 'PDF_CSS'], ['editor.css', null], ['runtime/watch-banner.css', null],
 ];
 // A selector id that is not psiINT-, or that no site emits: id, why. Empty,
 // and should stay so - a chrome selector names a psiINT- id, and a selector

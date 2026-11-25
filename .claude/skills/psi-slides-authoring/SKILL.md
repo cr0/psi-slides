@@ -1,6 +1,6 @@
 ---
 name: psi-slides-authoring
-description: Write or edit a psi-slides lecture source.md – chunk grammar (## type: Heading | Sub {.width #id}), the ::: directive vocabulary (expand, margin, marginalia, cols, cards, side/flip, slide, script, backdrop, overlay), reveal segments, speaker notes, image shorthand, KaTeX math, and the frontmatter keys (viewer defaults, cover variants, the style block, embedded fonts). Use when drafting a new lecture, restructuring or polishing an existing one, fixing lint findings from lint.js, or when a Markdown file has chunk headings like "## principle:" / "## definition:" or ":::" blocks. Not for changing build.js or lint.js themselves.
+description: 'Write or edit a psi-slides lecture source.md – chunk grammar (## type: Heading | Sub {.width #id}), the ::: directive vocabulary (expand, margin, marginalia, cols, cards, side/flip, slide, script, backdrop, overlay), reveal segments, speaker notes, image shorthand, KaTeX math, and the frontmatter keys (viewer defaults, cover variants, the style block, embedded fonts, kind: document for a syllabus or other prose that is never projected). Use when drafting a new lecture, restructuring or polishing an existing one, fixing lint findings from lint.js, or when a Markdown file has chunk headings like "## principle:" / "## definition:" or ":::" blocks. Not for changing build.js or lint.js themselves.'
 ---
 
 # Authoring psi-slides lectures
@@ -81,6 +81,18 @@ value with `: ` in it (`title: Security: an intro` – quote it,
 of the live deck. A chunk may appear before the first `#`; that is how the
 `title` chunk is normally authored.
 
+### Reading parts in the script only
+
+Set `reading-parts: script-only` in the frontmatter to keep parts whose `#`
+heading starts with `Reading:` in `print.html` and `print-notes.html` only.
+Their dividers, slides and notes are omitted from the audience, speaker,
+outline and prompter sequence. Pre-reading and post-reading use the same
+prefix. The source and its IDs stay intact, including diagram edit ranges.
+This applies to local builds, `--present`, partial builds and PDF exports.
+Omitting the setting, or using `reading-parts: all-views`, keeps the existing
+behaviour. `::: script` remains the way to add reading prose within a room
+slide; it does not remove a whole part from presentation navigation.
+
 ### Chunks
 
 ```
@@ -105,7 +117,7 @@ of the live deck. A chunk may appear before the first `#`; that is how the
   figure and a display formula sit across the measure) and `.wrap-none` /
   `.wrap-balance` (whether this chunk's headings are balanced and its prose
   gets a protected last line). Eleven more answer `style: {figure-type}` for
-  this one chunk, `.figure-type-60` … `.figure-type-160` in steps of ten, on
+  this one chunk, `.figure-type-60` … `.figure-type-200` in steps of ten, on
   the projection only. Any other class is an `unknown class` error in both the
   build and `lint.js` – it is not silently ignored. Do not invent classes.
 - **One sigil rule for every `{…}` tail in the format**, on a heading, on a
@@ -233,10 +245,19 @@ if it is not.
 Next week: certificates, and who you are actually trusting.
 ```
 
-Widths (four, exhaustive): `.narrow` (28em), `.standard` (36em, the default),
-`.wide` (52em), `.full` (72em). The slide's frame pads 14% either side, so on
+Widths (five, exhaustive): `.narrow` (28em), `.standard` (36em, the default),
+`.wide` (52em), `.full` (72em), and `.bleed`, which is not a text measure. The
+slide's frame pads 14% either side, so on
 the projection `.wide` stops at 1152 px at 1600×900; a `.full` chunk pads 6%
 and reaches 1408 px, which is the one reason to pick it over `.wide`.
+
+**`.bleed` is the slide frame, and it is for one drawing.** The chunk pads
+nothing and its `::: draw` is laid out on the whole 1600×900. It is legal only
+on a picture slide – `{.bare}` or no heading written, no `::: footnote`, no
+`::: dock`, and one `::: draw` as the whole on-screen body – and everything
+else is `bad-bleed`; so is a `frame` on that figure's opener. The
+`psi-slides-figures` skill has the canvas and what the word does and does not
+buy.
 
 **The type never sets the width.** They are independent axes: the type decides
 treatment and budget, the width decides how much stage the chunk takes. In
@@ -265,6 +286,30 @@ Going over is not an error. `clampZoomToWidth()` shrinks **that one slide** so
 the line still fits - never the lecturer's zoom, which is global and comes back
 on the next chunk. So a heavily clamped chunk reads smaller than its neighbours,
 and the fix is to break the line rather than to make the runtime try harder.
+
+**A short listing on a slide of its own can be larger.** A heading and five
+lines of code leave most of the frame empty, with the listing at the body mono
+size. Two `style:` keys answer it, separately, because they are two questions:
+
+```yaml
+style:
+  code-fit: 1.6     # a top-level listing may grow to 1.6x its own size
+  spacing: even     # the free height a third above, between and below
+```
+
+`code-fit` grows a listing in steps of 0.2 only while the slide still fits the
+frame and no line is wider than its box, so a long listing stays as it is and
+the prose around it never changes size; the line budget shrinks with the step
+(about 48 characters at 1.6), so a listing meant to grow wants short lines.
+`spacing: even` moves the heading away from the body – right for a slide that
+is a heading and one block, less so for a slide of prose, where the heading
+belongs with its paragraph. Both have per-chunk classes: `.code-fit-140` (any
+tenth from `.code-fit-100`, which declines a deck-wide value, to
+`.code-fit-200`) and `.spacing-even` / `.spacing-compact`. A slide whose listing
+arrives on a later press gets its size from the start, so nothing jumps. Pair
+it with `.blocks-left` when the listing should start on the heading's edge.
+Projection only: print keeps the listing at its size. The `psi-slides-appearance`
+skill has the mechanics.
 
 The live views do **not** print the type name on screen. Do not write prose that
 depends on the audience seeing the word DEFINITION.
@@ -539,7 +584,10 @@ lede; it is a beat now, and `***` is the spelling of a rule there.
 first non-blockquote line. A second `> note:` starts a **new** note, so never
 prefix continuation lines. Notes appear in the cockpit and in
 `print-notes.html`, never in the audience view or `print.html`. A note written
-before the very first heading attaches to the next chunk.
+before the very first heading attaches to the next chunk. A note written
+inside a block – a `::: side` pane, an `::: overlay`, a `::: cards` /
+`::: rows` row – is the chunk's note all the same, filed on the segment the
+block stands in; only `::: pulse` refuses one (`note-in-pulse`).
 
 **A note under a `# Heading`, before the first `##`, is the divider's own.**
 The divider is a slide you talk on – it is where the room is told what the
@@ -550,6 +598,17 @@ carries a `---`.
 
 Notes are the right home for reminders, caveats, timing, demo fallbacks, and
 anything you say aloud but would not project.
+
+**Notes edited in the cockpit come back through `Shift`-`E`.** A lecturer who
+rewrites a note in the cockpit's notes pane (or types a `> annot:` live with
+`N`) changes only the browser's copy. `Shift`-`E` copies those edits as a
+marker block; pasted at the end of `source.md`,
+`node build.js source.md --integrate-annotations` puts each edited note (and
+annotation) in place of the chunk's own – one block replaced with its `from N` pin kept,
+several only when the edit has as many paragraphs – and parks, with a reason,
+an edit whose source notes changed since or that spreads over beats it cannot
+split. Merge a parked one by hand and delete the leftover marker block. The
+format and every rule are in `speaker.md` §5.3.
 
 ### Notes as cue cards
 
@@ -567,6 +626,12 @@ the corner of an eye:
 - **`@12:30`** – alone on a line above a paragraph, or at its start – is when
   the card should be reached, counted from the start of the talk. The
   cockpit shows the drift beside the clock (`+0:40` behind, `−0:20` ahead).
+- **`start: "14:20"`** in the frontmatter – local time, 24-hour `HH:MM`, no
+  date – is when the talk is planned to begin. It puts a `since 14:20` button
+  beside the cockpit's clock (`Z`): a talk that began at 14:25 then reads
+  5:00, and the drift shows what the late start cost. Nothing happens by
+  itself, so a rehearsal at another hour still opens at 0:00. `<` and `>`
+  move the clock a minute either way in any deck.
 - **The cards can be scaled** with the two buttons in the cockpit header, so
   write for the wording rather than for a size.
 - **Where the note stands is when it is said.** A note before the first
@@ -710,9 +775,10 @@ from nowhere else.** `![](../shared/assets/logo.png)` works – a set of
 lectures side by side can share a folder of pictures – and
 `![](../../photos/x.png)` fails the build, naming the folder it may read from.
 A symbolic link counts as the file it points to, so a link in `assets/` that
-leads out of that folder fails the same way. Two narrowings: when the folder
+leads out of that folder fails the same way. Three narrowings: when the folder
 above the lecture is your home folder or the top of a disk, the lecture's own
-folder is the limit, and nothing is ever read from a folder whose name starts
+folder is the limit; when the lecture's folder *is* one of those, only its
+`assets/` and `fonts/` are read; and nothing is ever read from a folder whose name starts
 with a dot (`assets/.hidden/x.png`, `../.config/…`). The rule covers every way a deck
 names a file: `![](…)`, a `::: draw` `image`, a `::: backdrop`,
 `cover-image:`, `closing-image:`, `identity: {logo}`, the lecture a
@@ -996,6 +1062,18 @@ reader there is more of it. Clicking it slides the frame right until all of
 it is on screen; `Esc`, or a click on the slide, gives the frame back. So
 write it to be read *after* the slide, not with it, and keep it short: a
 marginalia shares the chunk's height and cannot grow taller than it.
+
+In the documents (`print.html`, `print-notes.html`) it stands in the right
+margin, beside **the block written after it**: write the note directly
+*before* the paragraph it belongs to, as Tufte's side notes stand at the line
+they annotate. A `::: footnote` goes into the margin too, beside the block it
+was written *after* – the usual footnote under the body stands level with the
+last block. Several notes stack under each other, a picture in one is the
+note's width, a chunk ends below its notes, and a window narrower than 920 px
+falls back to the aside and to the footnote under the chunk.
+`style: {print-marginalia: inline}` keeps both in the column, the handout as it
+was. In a lecture keep to one marginalia per chunk (`duplicate-marginalia`):
+the projection anchors every one at the top of the margin.
 
 ### `::: slide` / `::: script`
 
@@ -1371,9 +1449,94 @@ wrapper or an aside: each compiles to something of its own.
 Neither is in a tagged release yet. A lecture using them builds from this
 repository and not against a released psi-slides.
 
+## A document (`kind: document`)
+
+For prose that is read and never projected – a course syllabus, a set of
+rules, a reading guide – write `kind: document` in the frontmatter. The
+grammar is the lecture's; what changes is what the build makes of it.
+
+```markdown
+---
+title: Introduction to Security and Privacy
+subtitle: Syllabus for Winter Semester 2026
+presenter: Prof. Dr. Dominik Herrmann
+kind: document
+---
+
+## title: {#title}
+
+## About this course {#about}
+
+Front matter: before the first part, so unnumbered.
+
+# Course Format {#format}
+
+## Materials {#materials}
+
+::: marginalia
+A note in the margin, beside the paragraph below.
+:::
+
+The paragraph it belongs to. See [Requirements](#requirements).
+
+### How the script marks its parts {#script-marks}
+
+#### A paragraph heading
+
+Text.
+```
+
+- **One view**: `print.html`, and `print.pdf` with `--print-pdf`. A flag that
+  needs a lecture – `--audience-only`, `--speaker-only`, `--print-notes-only`,
+  `--slides-pdf`, `--print-notes-pdf`, `--check-fit`, `--squint`, `--frames`,
+  `--present`, the `--prompter*` flags – is refused by name. `--watch`,
+  `--serve` and `--open` work and open the document.
+- **Numbers come from the build.** Parts are 1, 2, …; the chunks of a part that
+  have a heading are 1.1, 1.2, …; in the headings, the printed contents (two
+  levels) and the reader's sidebar alike. Write no numbers into headings. A
+  chunk before the first `#` is front matter and unnumbered; a chunk with no
+  heading (`## {#id}`) continues the section above and takes no number.
+- **Headings inside a chunk**: `###` is a subsection (bold, body size),
+  `####` a paragraph heading (italic). `{#id}` on either is an anchor for
+  `[text](#id)`; it shares the namespace of chunk and part ids (`duplicate-id`,
+  `reserved-id`).
+- **Margin notes**: `::: marginalia` stands in the margin beside the block
+  after it, several per chunk, and `::: footnote` beside the block before it;
+  see the directive above. Both are lectures' defaults now as well.
+- **The masthead** is the frontmatter: `title`, `subtitle`, `presenter`, then
+  `info:` (several lines – a version and date, the university) set small under
+  the presenter, then whatever the `## title:` chunk's body says, as the
+  opening line. (In a lecture the body replaces `info` on the cover.)
+- **A definition list** is raw HTML – `<dl>`, `<dt>`, `<dd>` – and prints with
+  the term bold and its description indented. Tables are Markdown tables.
+- **Gone**: the slide number in the margin, the type word over a chunk
+  (`style: {labels: on}` brings it back), the cover as a sheet of its own, the
+  contents as a page of their own, the "– print" in the tab's title. The chunk
+  type still sets the rule above a `principle:` or a `definition:`; a document
+  is usually all `free:`, which is what a heading without a type is.
+- **The linter** treats it as prose. Silent in a document, each for one reason:
+  `density` (a word budget is what fits on a slide), `orphan-column` (a part of
+  one section is a short part, not a misplaced slide), `duplicate-marginalia`
+  (the margin stacks notes; only the projection overlaps them),
+  `reveal-overuse` and `empty-beat` (no beats – a `---` is shown whole),
+  `note-advance-beyond`, `note-from-beyond`, `reveal-from-beyond`,
+  `overlay-from-beyond` (presses that do not exist), `single-word-bold` (no
+  collapse lifts a bold out), `text-on-picture` and `dock-narrows-measure` (a
+  slide's frame; print draws a backdrop as a band and a dock as a box),
+  `layout-too-narrow` (judged against a slide's measure), `explicit-in-side`
+  and `side-without-flip` (panes stack in print), and
+  `figure-type-without-figure` (a live-only key). Every error stays, and so do
+  the warnings about the text itself (`unclosed-math`, `unresolved-asset`,
+  `figure-caption-redundant`, `title-count`, …). Two warnings are a document's
+  own: `note-in-document` (a `> note:` is printed in `print-notes.html` and
+  shown in the cockpit, and a document builds neither) and `document-no-op` (a
+  top-level key only a lecture's projection, cockpit or slide numbers read –
+  `theme`, `font`, `collapse`, `slide-numbers`, `print-slide-numbers`,
+  `transition`, `section`, `duration`, `prompter`, …).
+
 ## Viewer defaults in frontmatter
 
-Eleven optional keys pin how the lecture opens. A key that is present wins over
+Twelve optional keys pin how the lecture opens. A key that is present wins over
 the reader's stored preference; a key that is absent leaves that preference
 alone. A value outside the allowed set fails the build (and lints as
 `unknown-view-default`), because a typo here is otherwise silent.
@@ -1391,7 +1554,14 @@ note-button: off       # on | off  - the + note button in the slide's left gutte
 neighbours: hidden     # dim | hidden  - the slide before and after, faintly or not at all
 transition: cut        # pan | cut | fade  - what a slide change looks like
 reader: off            # on | off  - contents sidebar and highlights in print.html / print-notes.html
+pitchblack: on         # on | off  - every dark theme on a true black ground (default: off)
 ```
+
+`pitchblack: on` is for a projector: it cannot show black, so a dark theme's
+grey paper is a lit rectangle on the wall. The three dark themes then stand on
+`#000`; a light theme shows no change and the switch stays set. It is the one
+viewer default with no key - the palette (`Ctrl/Cmd`-`K`, `pitch`, `Enter`)
+toggles it in either window. See the `psi-slides-appearance` skill.
 
 `note-button`, `neighbours` and `transition` are what a keynote sets and a lecture does not. `note-button: off`
 takes the `+ note` hint out of the gutter without taking anything away - `N`
@@ -1635,14 +1805,14 @@ style:
   bold: accent          # plain | bold | italic | accent | accent-bold | accent-italic
                         #   - how a **bold** phrase looks live; plain is the default
   print-bold: italic    # the same six - on paper; bold is the default
+  soft-ink: off         # on | off              - off: the slide's grey text (--ink-soft) at full ink, live only
 ```
 
-Sixteen of the keys, and the commonest – `STYLE_SPEC` in `build.js` has twenty-eight,
-mirrored as `STYLE_ENUMS` / `STYLE_NUM_SPEC` in `lint.js`. The rest are `display-scale`,
-`code` and `figure-type` (upstream) and the fork's `elevation`, `edge`, `fill`, `line`,
-`edge-dark`, `ink-soft`, `question-body`, `slide-bold` and `print-pages`; the
-`psi-slides-appearance` skill describes each. `neighbours` is not a `style:` key –
-it is a top-level frontmatter key (above), and `style: {neighbours}` is refused.
+The full list is `STYLE_SPEC` in `build.js` (the YAML block shows the common ones; `code-fit` and `spacing` are above),
+mirrored as `STYLE_ENUMS` in `lint.js` for everything but the two scales.
+The fork adds `elevation`, `edge`, `fill`, `line`, `edge-dark`, `ink-soft`, `question-body`,
+`slide-bold` and `print-pages`; the `psi-slides-appearance` skill describes each. `neighbours`
+is not a `style:` key – it is a top-level frontmatter key (above), and `style: {neighbours}` is refused.
 
 `hyphenate: print` is the default and is what the tool has always done: the two
 document views hyphenate their prose, the projection and the cockpit do not.
@@ -1811,7 +1981,7 @@ Rules you will meet while authoring: `unknown-type`, `unknown-class`,
 or directive – the message names which), `missing-id`, `duplicate-id`,
 `multiple-ids`, `title-count`, `density`,
 `duplicate-explicit-block`, `unclosed-directive`, `stray-directive`,
-`stray-directive-close`, `nested-directive`, `unclosed-fence`, `unclosed-math`, `reveal-overuse`,
+`stray-directive-close`, `nested-directive`, `unclosed-fence`, `unclosed-comment`, `unclosed-math`, `reveal-overuse`,
 `empty-beat` (a `---` that buys a press on which nothing at all happens – no
 words, no aside written in it, no note on it, nothing held to it by `from`),
 `orphan-column` (a column with fewer than two chunks),
@@ -1859,6 +2029,11 @@ not a `WxH` in grid units), `bad-section-stack` / `bad-section-bare` (a
 `reveal-from-beyond`, `note-from-beyond` and `note-advance-beyond` (a
 `--- from N`, a `> note: from N` or a note's `[Klick …]` lines asking for a
 beat the slide never takes).
+
+`unknown-kind` refuses a `kind:` other than `lecture` or `document`, as the
+build does; `note-in-document` and `document-no-op` are the two warnings only
+a `kind: document` earns (see *A document*), which also silences the checks
+listed there.
 
 `unknown-frontmatter-key` names a top-level key that no renderer reads, and it
 is the layer above `unknown-view-default` and `unknown-style-setting`: those
@@ -2055,6 +2230,15 @@ A source file can silence warnings with an HTML comment anywhere in the body
 Silence a check when you have decided the shape is right, not to make a
 warning go away unread.
 
+**A multi-line HTML comment takes what it holds out of the deck.** Wrap a
+draft slide in `<!--` and `-->` on lines of their own and its heading, its
+`---` lines, its directives and its notes are not structure: the slide is
+absent from all four views, and its words are not shipped in the page source
+either. The comment leaves a blank line where it stood. A comment that is never
+closed is an error in both the build and the linter (`unclosed-comment`),
+because everything after it would be inside it. A comment on one line, such as
+the `linter: ignore` above, stays in the HTML as before.
+
 ## Workflow
 
 1. Frontmatter, the `title` chunk, and the column headings.
@@ -2082,8 +2266,8 @@ warning go away unread.
 
 ## Gotchas
 
-- Only the eleven types and four widths exist. Eight non-width classes exist,
-  plus the eleven `.figure-type-60` … `.figure-type-160` steps, and no others:
+- Only the eleven types and five widths exist. Eight non-width classes exist,
+  plus the fifteen `.figure-type-60` … `.figure-type-200` steps, and no others:
   `.bare`, `.center`, `.middle`, `.top`, `.blocks-left`, `.blocks-center`,
   `.wrap-none`, `.wrap-balance`; anything else is an `unknown class` error.
   `.bare`, `.center`, `.middle` and `.top` are not legal on a `title` or `closing`

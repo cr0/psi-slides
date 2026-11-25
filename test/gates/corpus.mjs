@@ -45,7 +45,7 @@ const FILES = [
   // the rest to lectures/diagrams – four tracked views, published by the
   // Pages job. Left out of a corpus census it is invisible.
   ['lectures/tutorial/source.md', 3],
-  ['lectures/decoration/source.md', 6],
+  ['lectures/decoration/source.md', 7],
   // The palette reference: a box figure and a column figure, because the
   // difference between the two strengths is what that deck is about.
   ['lectures/palette/source.md', 2],

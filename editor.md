@@ -545,7 +545,7 @@ destination**, and the frames are computed, not chosen:
 
 | frame | what it is | measured |
 |---|---|---|
-| **slide** | the chunk's own width class in a 16:9 view | `narrow` 28em · `standard` 36em · `wide` 52em · `full` 72em |
+| **slide** | the chunk's own width class in a 16:9 view | `narrow` 28em · `standard` 36em · `wide` 52em · `full` 72em · `bleed` the window's own width |
 | **column** | one pane of a `::: side` or `::: cols 2` at that width class | 13 / 17 / 25 / 35em – just under half the chunk in every class |
 | **print** | the document measure, where the 62vh cap does not apply | `.psi-diagram { max-height: none }` in `@media print` |
 
@@ -3074,6 +3074,11 @@ A `::: draw` in a chunk body is laid out on a fixed canvas now – the chunk's
 column wide, sixteen label-heights tall – so the editor has to reserve the same
 box or a drag would redraw the figure at a size the next build undoes. Three
 small changes and no new mechanism:
+
+(Later: a picture slide's canvas is twenty-two label-heights and its height
+cap 79 % of the slide instead of 62 %. The canvas arrives in the payload as
+before; the measure note reads the cap from `--fig-cap` on the figure's chunk,
+so its "height-capped" clause names the tier's own share.)
 
 - **The payload carries `canvas`**, beside `width` and `opener`, and
   `dgeCompile` hands it to `renderDiagram`. The editor has no chunk to measure
